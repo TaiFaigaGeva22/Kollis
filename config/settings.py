@@ -26,19 +26,39 @@ SECRET_KEY = env("SECRET_KEY", "dev-only-key-do-not-use-in-production")
 
 DEBUG = env_bool("DEBUG", True)
 
-ALLOWED_HOSTS = [h for h in env("ALLOWED_HOSTS", "localhost,127.0.0.1").split(",") if h]
+ALLOWED_HOSTS = [h.strip() for h in env("ALLOWED_HOSTS", "localhost,127.0.0.1").split(",") if h.strip()]
 
 CSRF_TRUSTED_ORIGINS = [
-    o for o in env("CSRF_TRUSTED_ORIGINS", "").split(",") if o
+    o.strip() for o in env("CSRF_TRUSTED_ORIGINS", "").split(",") if o.strip()
 ]
+
+# Render מספק את הכתובת הציבורית של השירות בעצמו, כך שאין צורך
+# להזין אותה ידנית ואי אפשר לשכוח אותה אחרי שינוי שם.
+RENDER_HOSTNAME = env("RENDER_EXTERNAL_HOSTNAME")
+if RENDER_HOSTNAME:
+    if RENDER_HOSTNAME not in ALLOWED_HOSTS:
+        ALLOWED_HOSTS.append(RENDER_HOSTNAME)
+    render_origin = f"https://{RENDER_HOSTNAME}"
+    if render_origin not in CSRF_TRUSTED_ORIGINS:
+        CSRF_TRUSTED_ORIGINS.append(render_origin)
 
 if not DEBUG:
     SECURE_SSL_REDIRECT = True
     SESSION_COOKIE_SECURE = True
     CSRF_COOKIE_SECURE = True
-    SECURE_HSTS_SECONDS = 31536000
-    SECURE_HSTS_INCLUDE_SUBDOMAINS = True
     SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+
+    # HSTS מורה לדפדפן לגשת לכתובת הזאת רק ב-HTTPS.
+    SECURE_HSTS_SECONDS = int(env("SECURE_HSTS_SECONDS", "31536000"))
+
+    # שתי ההגדרות הבאות כבויות בכוונה.
+    #
+    # includeSubDomains מרחיב את הכפייה לכל תת-הדומיינים, ו-preload רושם
+    # את הדומיין ברשימה קבועה בתוך הדפדפנים — צעד שקשה מאוד לבטל.
+    # המערכת יושבת על תת-דומיין של חברה שיש לה אתר ומיילים פעילים,
+    # ואסור שהגדרה שלנו תשפיע עליהם. להדליק רק במודע.
+    SECURE_HSTS_INCLUDE_SUBDOMAINS = env_bool("SECURE_HSTS_INCLUDE_SUBDOMAINS", False)
+    SECURE_HSTS_PRELOAD = env_bool("SECURE_HSTS_PRELOAD", False)
 
 # פג תוקף חיבור אחרי 12 שעות חוסר פעילות
 SESSION_COOKIE_AGE = 60 * 60 * 12
