@@ -1,0 +1,101 @@
+{% extends "documents/base_doc.html" %}
+
+{% comment %}
+מסמך משוב לחניך יחיד.
+הפריסה עוקבת אחרי «פורמט משוב.docx» ו-«פורמט משוב - רכבת.docx».
+{% endcomment %}
+
+{% block doc_title %}משוב · {{ trainee.full_name }}{% endblock %}
+
+{% block content %}
+
+<div class="doc-head">
+  <div class="brand">KOLLIS · קוליס</div>
+  <h1>{{ form.title }}</h1>
+  <div class="client">{{ client.name }}</div>
+</div>
+
+<h2>פרטי אימון</h2>
+<table class="details">
+  <tbody>
+    <tr>
+      <td>תאריך אימון</td>
+      <td>{{ training.date_range_display|default:"—" }}</td>
+    </tr>
+    <tr>
+      <td>שם נהג</td>
+      <td>{{ trainee.full_name }}</td>
+    </tr>
+    <tr>
+      <td>שם מדריך</td>
+      <td>{{ instructor.full_name }}</td>
+    </tr>
+    <tr>
+      <td>סוג רכב</td>
+      <td>{{ form.effective_vehicle_type|default:"—" }}</td>
+    </tr>
+    {% if trainee.organization %}
+    <tr>
+      <td>יחידה / ארגון</td>
+      <td>{{ trainee.organization }}</td>
+    </tr>
+    {% endif %}
+  </tbody>
+</table>
+
+<h2>קריטריונים להערכה ודירוג</h2>
+<table class="criteria">
+  <thead>
+    <tr>
+      <th>קריטריון</th>
+      <th>דירוג (1-5)</th>
+      <th>פירוט מילולי</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for rating in ratings %}
+      <tr>
+        <td>
+          <span class="crit-title">{{ rating.form_criterion.title_snapshot }}</span>
+          {% if rating.form_criterion.description_snapshot %}
+            <span class="crit-desc">{{ rating.form_criterion.description_snapshot }}</span>
+          {% endif %}
+        </td>
+        <td class="score">{{ rating.score|default:"—" }}</td>
+        <td>{{ rating.comment|default:"" }}</td>
+      </tr>
+    {% endfor %}
+
+    {% if response.exam_score is not None %}
+      <tr>
+        <td><span class="crit-title">מבחן עיוני מסכם</span></td>
+        <td class="score">{{ response.exam_score }}</td>
+        <td></td>
+      </tr>
+    {% endif %}
+  </tbody>
+</table>
+
+<h2>דגשים לשיפור</h2>
+{% if improve_notes %}
+  <ul class="notes">
+    {% for note in improve_notes %}<li>{{ note.text }}</li>{% endfor %}
+  </ul>
+{% else %}
+  <p class="empty">לא נרשמו.</p>
+{% endif %}
+
+<h2>דגשים לשימור</h2>
+{% if maintain_notes %}
+  <ul class="notes">
+    {% for note in maintain_notes %}<li>{{ note.text }}</li>{% endfor %}
+  </ul>
+{% else %}
+  <p class="empty">לא נרשמו.</p>
+{% endif %}
+
+<div class="sign">
+  <div class="team">צוות "Kollis"</div>
+</div>
+
+{% endblock %}

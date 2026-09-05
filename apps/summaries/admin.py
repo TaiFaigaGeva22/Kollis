@@ -1,4 +1,5 @@
 from django.contrib import admin
+from django.urls import reverse
 from django.utils.html import format_html
 
 from .models import TrainingSummary
@@ -12,12 +13,12 @@ class TrainingSummaryAdmin(admin.ModelAdmin):
     autocomplete_fields = ("training",)
     readonly_fields = (
         "approved_at", "approved_by", "sent_at",
-        "averages_display", "improve_helper", "maintain_helper",
+        "averages_display", "improve_helper", "maintain_helper", "document_links",
     )
     actions = ["approve_selected"]
 
     fieldsets = (
-        (None, {"fields": ("training", "title", "status")}),
+        (None, {"fields": ("training", "title", "status", "document_links")}),
         ("מחושב מהמשובים", {
             "fields": ("averages_display",),
             "description": "מתעדכן לבד מהמשובים המאושרים של האימון.",
@@ -35,6 +36,18 @@ class TrainingSummaryAdmin(admin.ModelAdmin):
         ("מה נכלל במסמך", {"fields": ("include_criteria_averages", "include_exam_table")}),
         ("מועדים", {"fields": ("approved_at", "approved_by", "sent_at")}),
     )
+
+    @admin.display(description="מסמך הסיכום")
+    def document_links(self, obj):
+        if not obj.pk:
+            return "—"
+        return format_html(
+            '<a href="{}" target="_blank">תצוגה מקדימה</a>'
+            ' &nbsp;·&nbsp; '
+            '<a href="{}">הורדת PDF</a>',
+            reverse("docs:summary", args=[obj.pk]),
+            reverse("docs:summary_pdf", args=[obj.pk]),
+        )
 
     @admin.display(description="ממוצע קבוצתי לכל קריטריון")
     def averages_display(self, obj):

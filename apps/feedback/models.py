@@ -353,6 +353,22 @@ class FeedbackResponse(TimeStampedModel):
         self.approved_at = timezone.now()
         self.approved_by = by
         self.save(update_fields=["status", "approved_at", "approved_by", "updated_at"])
+        self.publish_exam_score()
+
+    def publish_exam_score(self):
+        """
+        מעביר את ציון המבחן שהמדריך הזין אל שיוך החניך לאימון.
+
+        הציון מוזן במשוב, אבל טבלת «ציוני מבחנים» בסיכום נשענת על השיוך —
+        שם הוא מרוכז לכל החניכים באימון, גם למי שאין עליו משוב. האישור הוא
+        הרגע שבו הציון הופך לרשמי, ולכן זה מקום ההעברה.
+        """
+        if self.exam_score is None:
+            return
+        if self.enrollment.exam_score == self.exam_score:
+            return
+        self.enrollment.exam_score = self.exam_score
+        self.enrollment.save(update_fields=["exam_score"])
 
 
 class FeedbackRating(models.Model):

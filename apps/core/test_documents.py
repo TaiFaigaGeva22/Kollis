@@ -1,0 +1,272 @@
+"""
+בדיקות למסמכים שיוצאים ללקוח — משוב וסיכום.
+
+הרצה:  python manage.py test apps.core.test_documents
+"""
+
+from datetime import date
+
+from django.contrib.auth import get_user_model
+from django.test import TestCase
+
+from apps.feedback.models import (
+    Criterion,
+    FeedbackAssignment,
+    FeedbackForm,
+    FeedbackResponse,
+    NoteType,
+    ResponseStatus,
+)
+from apps.summaries.models import TrainingSummary
+from apps.training.models import (
+    Client,
+    Enrollment,
+    Instructor,
+    Project,
+    Trainee,
+    Training,
+    TrainingAssignment,
+    TrainingDay,
+)
+
+from .pdf import safe_filename
+
+User = get_user_model()
+
+
+class DocumentFixture(TestCase):
+    """אימון אחד עם משוב מאושר וסיכום — הבסיס לכל הבדיקות כאן."""
+
+    def setUp(self):
+        self.staff = User.objects.create_superuser(
+            username="reviewer", password="a-long-test-password", full_name="בקרה"
+        )
+        self.client.force_login(self.staff)
+
+        self.criterion = Criterion.objects.create(
+            title="נהיגת שטח",
+            description="תפעול טכני, קריאת שטח, בחירת נתיב ומעבר מכשולים",
+            order=1,
+        )
+        self.criterion_2 = Criterion.objects.create(
+            title="בדיקות מקדימות לנהיגה",
+            description="נוזלים תא מנוע, גלגלים, אורות",
+            order=2,
+        )
+
+        client_obj = Client.objects.create(name="רשות העתיקות")
+        project = Project.objects.create(name="הדרכת נהיגה", client=client_obj)
+        self.training = Training.objects.create(
+            project=project,
+            name="מחזור אוגוסט",
+            start_date=date(2026, 8, 25),
+            end_date=date(2026, 8, 26),
+            vehicle_type="טויוטה היילקס ממוגן – פלסן רא״ם",
+        )
+        TrainingDay.objects.create(
+            training=self.training, day_number=1, date=date(2026, 8, 25),
+            syllabus="שיחת פתיחה\nשיעור עיוני\nתרגול מגרש",
+        )
+        TrainingDay.objects.create(
+            training=self.training, day_number=2, date=date(2026, 8, 26),
+            syllabus="שיעור שטח\nתרגול נהיגת שטח\nסיכום אימון",
+        )
+
+        self.instructor = Instructor.objects.create(full_name="ישראל ישראלי")
+        TrainingAssignment.objects.create(
+            training=self.training, instructor=self.instructor, is_head=True
+        )
+
+        self.trainee = Trainee.objects.create(
+            full_name="שמואל פלהיימר", organization="רשות העתיקות"
+        )
+        self.enrollment = Enrollment.objects.create(
+            training=self.training, trainee=self.trainee, serial=1, exam_score=90
+        )
+
+        self.form = FeedbackForm.objects.create(
+            training=self.training,
+            title="משוב נהגים – אימון נהיגה רכב ממוגן",
+            include_exam_score=True,
+        )
+        self.item = self.form.add_criterion(self.criterion, order=1)
+        self.item_2 = self.form.add_criterion(self.criterion_2, order=2)
+
+        assignment = FeedbackAssignment.objects.create(
+            form=self.form, instructor=self.instructor
+        )
+        self.response = FeedbackResponse.objects.create(
+            assignment=assignment,
+            enrollment=self.enrollment,
+            status=ResponseStatus.APPROVED,
+            exam_score=90,
+        )
+        self.response.ratings.create(
+            form_criterion=self.item, score=4,
+            comment="מהסס עם בחירת הנתיב לפעמים, סה״כ נזהר והתרחק מסכנות.",
+        )
+        self.response.ratings.create(
+            form_criterion=self.item_2, score=5,
+            comment="ביצע היטב את הבדיקות בצורה מעמיקה ומקצועית.",
+        )
+        self.response.notes.create(
+            note_type=NoteType.IMPROVE, text="נדרש חיזוק בעולם השטח", order=0
+        )
+        self.response.notes.create(
+            note_type=NoteType.IMPROVE, text="החלטיות בנהיגה – אין מקום להססנות", order=1
+        )
+        self.response.notes.create(
+            note_type=NoteType.MAINTAIN, text="השתתפות ומעורבות מצוינת בשיעורים", order=0
+        )
+        self.response.notes.create(
+            note_type=NoteType.MAINTAIN, text="קשוב מאוד למדריך ומיישם דגשים", order=1
+        )
+
+        self.summary = TrainingSummary.objects.create(
+            training=self.training,
+            title="סיכום הדרכת נהיגה רכב ממוגן",
+            exceptional_events="ללא",
+            instructor_summary="החניכים גילו מעורבות גבוהה.",
+        )
+
+
+class FeedbackDocumentTests(DocumentFixture):
+
+    def test_preview_contains_every_part_of_the_word_layout(self):
+        page = self.client.get(f"/docs/feedback/{self.response.pk}/")
+        self.assertEqual(page.status_code, 200)
+        body = page.content.decode()
+
+        # כותרת ולקוח
+        self.assertIn("משוב נהגים – אימון נהיגה רכב ממוגן", body)
+        self.assertIn("רשות העתיקות", body)
+        # פרטי אימון
+        self.assertIn("שמואל פלהיימר", body)
+        self.assertIn("ישראל ישראלי", body)
+        self.assertIn("טויוטה היילקס ממוגן – פלסן רא״ם", body)
+        self.assertIn("25-26.8.2026", body)
+        # קריטריונים, דירוגים ופירוט
+        self.assertIn("נהיגת שטח", body)
+        self.assertIn("תפעול טכני, קריאת שטח", body)
+        self.assertIn("מהסס עם בחירת הנתיב", body)
+        # ציון מבחן
+        self.assertIn("מבחן עיוני מסכם", body)
+        self.assertIn("90", body)
+        # דגשים
+        self.assertIn("נדרש חיזוק בעולם השטח", body)
+        self.assertIn("קשוב מאוד למדריך", body)
+
+    def test_exam_row_hidden_when_there_is_no_score(self):
+        self.response.exam_score = None
+        self.response.save()
+
+        body = self.client.get(f"/docs/feedback/{self.response.pk}/").content.decode()
+
+        self.assertNotIn("מבחן עיוני מסכם", body)
+
+    def test_zero_exam_score_is_still_shown(self):
+        """אפס הוא ציון תקף — הוא לא אמור להיעלם מהמסמך."""
+        self.response.exam_score = 0
+        self.response.save()
+
+        body = self.client.get(f"/docs/feedback/{self.response.pk}/").content.decode()
+
+        self.assertIn("מבחן עיוני מסכם", body)
+
+    def test_anonymous_visitor_cannot_open_a_document(self):
+        self.client.logout()
+        page = self.client.get(f"/docs/feedback/{self.response.pk}/")
+        self.assertIn(page.status_code, (302, 403))
+
+    def test_viewing_a_document_is_written_to_the_audit_log(self):
+        from .models import AuditLog
+
+        self.client.get(f"/docs/feedback/{self.response.pk}/")
+
+        entry = AuditLog.objects.filter(model_label="משוב").first()
+        self.assertIsNotNone(entry)
+        self.assertEqual(entry.actor, self.staff)
+
+
+class SummaryDocumentTests(DocumentFixture):
+
+    def test_preview_contains_every_part_of_the_word_layout(self):
+        page = self.client.get(f"/docs/summary/{self.summary.pk}/")
+        self.assertEqual(page.status_code, 200)
+        body = page.content.decode()
+
+        self.assertIn("סיכום הדרכת נהיגה רכב ממוגן", body)
+        self.assertIn("רשות העתיקות", body)
+        self.assertIn("שמואל פלהיימר", body)
+        # סילבוס לפי ימים
+        self.assertIn("שיעור עיוני", body)
+        self.assertIn("תרגול נהיגת שטח", body)
+        # אירועים חריגים וטבלת ציונים
+        self.assertIn("ללא", body)
+        self.assertIn("ציוני מבחנים", body)
+        # החתימה הקבועה
+        self.assertIn("מצפים לאימון הבא", body)
+
+    def test_group_averages_appear_in_the_document(self):
+        body = self.client.get(f"/docs/summary/{self.summary.pk}/").content.decode()
+
+        self.assertIn("ממוצע קבוצתי לפי קריטריון", body)
+        self.assertIn("4.0", body)   # הדירוג היחיד שניתן לקריטריון הזה
+        self.assertIn("5.0", body)
+
+    def test_averages_table_can_be_switched_off(self):
+        self.summary.include_criteria_averages = False
+        self.summary.save()
+
+        body = self.client.get(f"/docs/summary/{self.summary.pk}/").content.decode()
+
+        self.assertNotIn("ממוצע קבוצתי לפי קריטריון", body)
+
+
+class PdfGenerationTests(DocumentFixture):
+    """
+    בדיקה שהמנוע באמת מפיק PDF. אם Chromium לא מותקן הבדיקה מדלגת,
+    כדי שמערך הבדיקות לא ייפול על מחשב שעוד לא הריץ את ההתקנה.
+    """
+
+    def _skip_without_engine(self):
+        try:
+            from playwright.sync_api import sync_playwright  # noqa: F401
+        except ImportError:
+            self.skipTest("Playwright אינו מותקן")
+
+    def test_feedback_pdf_is_a_real_pdf_file(self):
+        self._skip_without_engine()
+
+        page = self.client.get(f"/docs/feedback/{self.response.pk}/pdf/")
+
+        self.assertEqual(page.status_code, 200)
+        self.assertEqual(page["Content-Type"], "application/pdf")
+        self.assertTrue(page.content.startswith(b"%PDF"))
+        self.assertGreater(len(page.content), 5000)
+
+    def test_summary_pdf_is_a_real_pdf_file(self):
+        self._skip_without_engine()
+
+        page = self.client.get(f"/docs/summary/{self.summary.pk}/pdf/")
+
+        self.assertEqual(page.status_code, 200)
+        self.assertTrue(page.content.startswith(b"%PDF"))
+
+
+class FilenameTests(TestCase):
+    """שמות הקבצים נגזרים משמות בעברית — הם חייבים לצאת תקינים."""
+
+    def test_hebrew_names_survive(self):
+        self.assertEqual(
+            safe_filename("משוב", "שמואל פלהיימר"), "משוב - שמואל פלהיימר"
+        )
+
+    def test_path_characters_are_stripped(self):
+        name = safe_filename("סיכום", "רכבת/ישראל", "..\\etc")
+        self.assertNotIn("/", name)
+        self.assertNotIn("\\", name)
+        self.assertNotIn("..", name)
+
+    def test_empty_input_still_produces_a_name(self):
+        self.assertEqual(safe_filename("", "   "), "document")

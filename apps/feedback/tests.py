@@ -212,6 +212,36 @@ class FeedbackFlowTests(TestCase):
         self.assignment.save()
         self.assertEqual(self.client.get(f"/f/{self.token}/").status_code, 404)
 
+    def test_approving_publishes_the_exam_score_to_the_enrollment(self):
+        """הציון מוזן במשוב, אבל טבלת הסיכום קוראת אותו משיוך החניך."""
+        enrollment = self.training.enrollments.first()
+        self.client.post(
+            f"/f/{self.token}/t/{enrollment.id}/", self._valid_payload(exam=88)
+        )
+        response = FeedbackResponse.objects.get(
+            assignment=self.assignment, enrollment=enrollment
+        )
+        self.assertIsNone(enrollment.exam_score)
+
+        response.approve()
+
+        enrollment.refresh_from_db()
+        self.assertEqual(enrollment.exam_score, 88)
+
+    def test_approving_without_an_exam_score_leaves_the_enrollment_alone(self):
+        enrollment = self.training.enrollments.first()
+        enrollment.exam_score = 75
+        enrollment.save()
+
+        response = FeedbackResponse.objects.create(
+            assignment=self.assignment,
+            enrollment=self.training.enrollments.last(),
+        )
+        response.approve()
+
+        enrollment.refresh_from_db()
+        self.assertEqual(enrollment.exam_score, 75)
+
     def test_instructor_cannot_edit_after_submitting(self):
         self._fill_all()
         self.client.post(f"/f/{self.token}/submit/")

@@ -1,4 +1,5 @@
 from django.contrib import admin
+from django.urls import reverse
 from django.utils.html import format_html
 
 from .models import (
@@ -117,15 +118,31 @@ class FeedbackResponseAdmin(admin.ModelAdmin):
         "assignment__form__training__name",
     )
     inlines = [FeedbackRatingInline, FeedbackNoteInline]
-    readonly_fields = ("submitted_at", "approved_at", "approved_by", "sent_at", "missing_display")
+    readonly_fields = (
+        "submitted_at", "approved_at", "approved_by", "sent_at",
+        "missing_display", "document_links",
+    )
     actions = ["approve_selected"]
 
     fieldsets = (
         (None, {"fields": ("assignment", "enrollment", "status")}),
         ("ציון מבחן", {"fields": ("exam_score",)}),
         ("בקרה", {"fields": ("missing_display", "reviewer_notes")}),
+        ("מסמך", {"fields": ("document_links",)}),
         ("מועדים", {"fields": ("submitted_at", "approved_at", "approved_by", "sent_at")}),
     )
+
+    @admin.display(description="מסמך המשוב")
+    def document_links(self, obj):
+        if not obj.pk:
+            return "—"
+        return format_html(
+            '<a href="{}" target="_blank">תצוגה מקדימה</a>'
+            ' &nbsp;·&nbsp; '
+            '<a href="{}">הורדת PDF</a>',
+            reverse("docs:feedback", args=[obj.pk]),
+            reverse("docs:feedback_pdf", args=[obj.pk]),
+        )
 
     @admin.display(description="חניך")
     def trainee_display(self, obj):

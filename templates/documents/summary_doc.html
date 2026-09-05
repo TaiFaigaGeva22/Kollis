@@ -1,0 +1,125 @@
+{% extends "documents/base_doc.html" %}
+
+{% comment %}
+מסמך סיכום אימון.
+הפריסה עוקבת אחרי «סיכום הסמכה דו יומית מתחמים» ו-«סיכום אימון - רשות העתיקות».
+התוספת על הוורד הקיים: טבלת הממוצע הקבוצתי לכל קריטריון.
+{% endcomment %}
+
+{% block doc_title %}סיכום · {{ training.name }}{% endblock %}
+
+{% block content %}
+
+<div class="doc-head">
+  <div class="brand">KOLLIS · קוליס</div>
+  <h1>{{ summary.title }}</h1>
+  <div class="client">{{ client.name }}</div>
+</div>
+
+<table class="details">
+  <tbody>
+    <tr><td>תאריכי אימון</td><td>{{ training.date_range_display|default:"—" }}</td></tr>
+    <tr><td>כמות חניכים</td><td>{{ trainee_names|length }}</td></tr>
+    <tr><td>כמות מדריכים</td><td>{{ training.instructor_count }}</td></tr>
+    <tr><td>סוג רכב</td><td>{{ training.vehicle_type|default:"—" }}</td></tr>
+  </tbody>
+</table>
+
+<h2>שמות החניכים</h2>
+{% if trainee_names %}
+  <ul class="notes">
+    {% for name in trainee_names %}<li>{{ name }}</li>{% endfor %}
+  </ul>
+{% else %}
+  <p class="empty">לא הוזנה רשימת חניכים.</p>
+{% endif %}
+
+{% for day in days %}
+  <h2>לו״ז עקרוני ותכנים שבוצעו — יום {{ day.day_number }}{% if day.date %} · {{ day.date|date:"j.n.Y" }}{% endif %}</h2>
+  {% if day.syllabus %}
+    <div class="plain">{{ day.syllabus }}</div>
+  {% else %}
+    <p class="empty">לא הוזן.</p>
+  {% endif %}
+{% endfor %}
+
+<h2>אירועים חריגים</h2>
+<div class="plain">{{ summary.exceptional_events|default:"ללא" }}</div>
+
+{% if summary.include_exam_table and exam_rows %}
+  <h2>ציוני מבחנים</h2>
+  <table class="scores">
+    <thead>
+      <tr><th>מס״ד</th><th>שם נהג</th><th>ציון</th></tr>
+    </thead>
+    <tbody>
+      {% for row in exam_rows %}
+        <tr>
+          <td>{{ row.serial }}</td>
+          <td>{{ row.name }}</td>
+          <td class="num">{{ row.score|default:"—" }}</td>
+        </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+{% endif %}
+
+{% if summary.include_criteria_averages and criteria_averages %}
+  <h2>ממוצע קבוצתי לפי קריטריון</h2>
+  <table class="scores">
+    <thead>
+      <tr><th>קריטריון</th><th>ממוצע</th><th>מספר דירוגים</th></tr>
+    </thead>
+    <tbody>
+      {% for row in criteria_averages %}
+        <tr>
+          <td>{{ row.title }}</td>
+          <td class="num"><b>{{ row.average }}</b></td>
+          <td class="num muted">{{ row.count }}</td>
+        </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+{% endif %}
+
+{% if summary.lessons %}
+  <h2>לקחים</h2>
+  <div class="plain">{{ summary.lessons }}</div>
+{% endif %}
+
+{% if summary.trainee_summary or summary.trainee_maintain or summary.trainee_improve %}
+  <h2>סיכום חניכים</h2>
+  {% if summary.trainee_summary %}<div class="plain">{{ summary.trainee_summary }}</div>{% endif %}
+  {% if summary.trainee_maintain %}
+    <h3>דגשים לשימור</h3>
+    <div class="plain">{{ summary.trainee_maintain }}</div>
+  {% endif %}
+  {% if summary.trainee_improve %}
+    <h3>דגשים לשיפור</h3>
+    <div class="plain">{{ summary.trainee_improve }}</div>
+  {% endif %}
+{% endif %}
+
+{% if summary.instructor_summary or summary.instructor_maintain or summary.instructor_improve %}
+  <h2>סיכום מדריכים</h2>
+  {% if summary.instructor_summary %}<div class="plain">{{ summary.instructor_summary }}</div>{% endif %}
+  {% if summary.instructor_maintain %}
+    <h3>דגשים לשימור</h3>
+    <div class="plain">{{ summary.instructor_maintain }}</div>
+  {% endif %}
+  {% if summary.instructor_improve %}
+    <h3>דגשים לשיפור</h3>
+    <div class="plain">{{ summary.instructor_improve }}</div>
+  {% endif %}
+{% endif %}
+
+{% if summary.closing_note %}
+  <div class="plain" style="margin-top:12pt">{{ summary.closing_note }}</div>
+{% endif %}
+
+<div class="sign">
+  <div>מצפים לאימון הבא,</div>
+  <div class="team">צוות "Kollis".</div>
+</div>
+
+{% endblock %}

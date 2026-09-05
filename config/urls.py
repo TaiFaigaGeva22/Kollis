@@ -10,6 +10,9 @@ urlpatterns = [
     # טופס מילוי המשוב של המדריך — קישור אישי, בלי חשבון ובלי סיסמה.
     path("f/", include("apps.feedback.urls")),
 
+    # מסמכים להפצה (משוב, סיכום) — למורשי המערכת בלבד.
+    path("docs/", include("apps.core.urls")),
+
     path("", RedirectView.as_view(url="/admin/", permanent=False)),
 ]
 

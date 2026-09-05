@@ -1,0 +1,196 @@
+{% load static %}<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<title>{% block doc_title %}מסמך · קוליס{% endblock %}</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Assistant:wght@400;600;700&display=swap">
+<style>
+/* ==========================================================================
+   פריסת מסמך להדפסה — תואמת למסמכי הוורד הקיימים של החברה.
+   הקובץ הזה הוא מה שנשלח למנוע ה-PDF, ואפשר גם לפתוח אותו בדפדפן.
+   ========================================================================== */
+
+@page { size: A4; }
+
+:root{
+  --green:#12452F;
+  --ink:#111;
+  --ink-2:#444;
+  --line:#111;
+  --line-soft:#BBB;
+  --band:#EFF3F0;
+}
+
+*{ box-sizing:border-box; }
+
+html{ direction:rtl; }
+
+body{
+  margin:0;
+  font-family:"Assistant","Segoe UI","Arial Hebrew",Arial,sans-serif;
+  font-size:11pt;
+  line-height:1.5;
+  color:var(--ink);
+  background:#fff;
+}
+
+/* -- כותרת המסמך -------------------------------------------------------- */
+
+.doc-head{
+  border-bottom:2.5pt solid var(--green);
+  padding-bottom:8pt;
+  margin-bottom:14pt;
+}
+.doc-head .brand{
+  font-size:9.5pt;
+  font-weight:700;
+  letter-spacing:.08em;
+  color:var(--green);
+  margin-bottom:4pt;
+}
+.doc-head h1{
+  font-size:16pt;
+  font-weight:700;
+  margin:0;
+  line-height:1.25;
+}
+.doc-head .client{
+  font-size:13pt;
+  font-weight:600;
+  color:var(--ink-2);
+  margin-top:2pt;
+}
+
+/* -- כותרות משנה -------------------------------------------------------- */
+
+h2{
+  font-size:12pt;
+  font-weight:700;
+  margin:16pt 0 6pt;
+  padding-bottom:2pt;
+  border-bottom:1pt solid var(--line-soft);
+  break-after:avoid;
+}
+h2:first-of-type{ margin-top:0; }
+
+h3{
+  font-size:11pt;
+  font-weight:700;
+  margin:12pt 0 4pt;
+  break-after:avoid;
+}
+
+p{ margin:0 0 6pt; }
+
+/* -- טבלאות ------------------------------------------------------------- */
+
+table{
+  width:100%;
+  border-collapse:collapse;
+  margin:6pt 0 10pt;
+  font-size:10.5pt;
+}
+th, td{
+  border:.75pt solid var(--line-soft);
+  padding:5pt 7pt;
+  text-align:right;
+  vertical-align:top;
+}
+thead th{
+  background:var(--band);
+  font-weight:700;
+  border-color:var(--line-soft);
+}
+tbody tr{ break-inside:avoid; }
+
+/* טבלת פרטי אימון — עמודת תווית צרה */
+table.details td:first-child{
+  width:30%;
+  font-weight:600;
+  background:var(--band);
+}
+
+/* טבלת קריטריונים */
+table.criteria th:nth-child(1){ width:42%; }
+table.criteria th:nth-child(2){ width:12%; }
+table.criteria th:nth-child(3){ width:46%; }
+table.criteria td.score{
+  text-align:center;
+  font-weight:700;
+  font-size:12pt;
+}
+table.criteria .crit-title{ font-weight:700; }
+table.criteria .crit-desc{
+  font-weight:400;
+  color:var(--ink-2);
+  font-size:9.5pt;
+  line-height:1.4;
+  display:block;
+  margin-top:1pt;
+}
+
+/* טבלת ציונים / ממוצעים */
+table.scores th:nth-child(1){ width:12%; }
+table.scores td:nth-child(1),
+table.scores td.num{ text-align:center; }
+
+/* -- רשימות ------------------------------------------------------------- */
+
+ul.notes{
+  margin:4pt 0 10pt;
+  padding-inline-start:16pt;
+}
+ul.notes li{
+  margin-bottom:4pt;
+  break-inside:avoid;
+}
+
+.plain{ white-space:pre-line; margin-bottom:8pt; }
+
+.muted{ color:var(--ink-2); }
+.empty{ color:#888; font-style:italic; }
+
+/* -- סיום --------------------------------------------------------------- */
+
+.sign{
+  margin-top:20pt;
+  padding-top:8pt;
+  border-top:1pt solid var(--line-soft);
+  break-inside:avoid;
+}
+.sign .team{ font-weight:700; }
+
+/* -- סרגל תצוגה מקדימה (לא מודפס) --------------------------------------- */
+
+.preview-bar{
+  position:sticky; top:0;
+  background:var(--green); color:#fff;
+  padding:10px 16px;
+  font-size:13px;
+  display:flex; gap:14px; align-items:center;
+  margin:-16px -16px 20px;
+}
+.preview-bar a{ color:#fff; font-weight:600; }
+body.preview{ padding:16px; max-width:800px; margin:0 auto; }
+
+@media print{
+  .preview-bar{ display:none; }
+  body.preview{ padding:0; max-width:none; }
+}
+</style>
+</head>
+<body class="{% if preview %}preview{% endif %}">
+
+{% if preview %}
+<div class="preview-bar">
+  <span>תצוגה מקדימה — כך המסמך ייראה ב-PDF</span>
+  <a href="{{ pdf_url }}">הורדת PDF</a>
+</div>
+{% endif %}
+
+{% block content %}{% endblock %}
+
+</body>
+</html>
