@@ -1,0 +1,14 @@
+{% extends "base_public.html" %}
+
+{% block title %}נשלח · קוליס{% endblock %}
+{% block topsub %}הושלם{% endblock %}
+
+{% block content %}
+<div class="card" style="text-align:center; padding:36px 20px">
+  <h2 style="font-size:20px">המשובים נשלחו</h2>
+  <p class="hint" style="font-size:15px; margin-top:8px">
+    תודה. המשובים על אימון «{{ training.name }}» התקבלו במערכת ויעברו בקרה לפני שליחה ללקוח.
+  </p>
+</div>
+<footer>אפשר לסגור את החלון.</footer>
+{% endblock %}

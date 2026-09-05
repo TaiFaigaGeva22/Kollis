@@ -1,0 +1,176 @@
+"""
+תשתית משותפת לכל המערכת: משתמשים והרשאות, בסיס למחיקה רכה, ויומן פעולות.
+"""
+
+from django.conf import settings
+from django.contrib.auth.models import AbstractUser
+from django.db import models
+from django.utils import timezone
+
+
+# ---------------------------------------------------------------- משתמשים
+
+class Role(models.TextChoices):
+    COMPANY_MANAGER = "company_manager", "מנהל חברה"
+    OPS_MANAGER = "ops_manager", "מנהל תפעול"
+    CONTENT_LEAD = "content_lead", "אחראי תכנים הדרכתיים"
+    VIEWER = "viewer", "צפייה בלבד"
+
+
+class User(AbstractUser):
+    """
+    משתמש מורשה במערכת. לפי תשובה 12.4 מדובר בעד חמישה אנשים.
+    מדריכים וחניכים אינם משתמשים — הם מקבלים קישור אישי בלבד.
+    """
+
+    full_name = models.CharField("שם מלא", max_length=120, blank=True)
+    phone = models.CharField("טלפון", max_length=30, blank=True)
+    role = models.CharField("תפקיד", max_length=30, choices=Role.choices, default=Role.VIEWER)
+
+    # תשובה 2.4 — תעריפי מדריכים גלויים רק למי שאחראי על חישובי שכר.
+    can_view_rates = models.BooleanField(
+        "רשאי לראות תעריפים ושכר",
+        default=False,
+        help_text="הרשאה נפרדת ומכוונת. ברירת מחדל: לא.",
+    )
+
+    # תשובה 11.4 — מחיקה היא פעולה ידנית של מורשה בלבד.
+    can_delete_records = models.BooleanField(
+        "רשאי למחוק רשומות",
+        default=False,
+        help_text="מחיקה במערכת היא רכה — הרשומה נשמרת ומסומנת כמחוקה.",
+    )
+
+    class Meta:
+        verbose_name = "משתמש"
+        verbose_name_plural = "משתמשים"
+
+    def __str__(self) -> str:
+        return self.full_name or self.get_username()
+
+
+# ---------------------------------------------------------------- בסיסים
+
+class TimeStampedModel(models.Model):
+    created_at = models.DateTimeField("נוצר בתאריך", auto_now_add=True)
+    updated_at = models.DateTimeField("עודכן בתאריך", auto_now=True)
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        verbose_name="נוצר על ידי",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="+",
+    )
+
+    class Meta:
+        abstract = True
+
+
+class SoftDeleteQuerySet(models.QuerySet):
+    def alive(self):
+        return self.filter(is_deleted=False)
+
+    def dead(self):
+        return self.filter(is_deleted=True)
+
+
+class AliveManager(models.Manager):
+    """מנהל ברירת המחדל — מציג רק רשומות שלא נמחקו."""
+
+    def get_queryset(self):
+        return SoftDeleteQuerySet(self.model, using=self._db).filter(is_deleted=False)
+
+
+class SoftDeleteModel(models.Model):
+    """
+    תשובה 11.4: «לא למחוק שום דבר אלא אם זה ביצוע ידני של אחד מהרשאים למחוק».
+    לכן מחיקה כאן היא סימון בלבד — המידע נשאר במסד ואפשר לשחזר אותו.
+    """
+
+    is_deleted = models.BooleanField("נמחק", default=False, editable=False)
+    deleted_at = models.DateTimeField("נמחק בתאריך", null=True, blank=True, editable=False)
+    deleted_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        verbose_name="נמחק על ידי",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        editable=False,
+        related_name="+",
+    )
+
+    objects = AliveManager()
+    all_objects = models.Manager()
+
+    class Meta:
+        abstract = True
+
+    def soft_delete(self, by=None):
+        self.is_deleted = True
+        self.deleted_at = timezone.now()
+        self.deleted_by = by
+        self.save(update_fields=["is_deleted", "deleted_at", "deleted_by"])
+
+    def restore(self):
+        self.is_deleted = False
+        self.deleted_at = None
+        self.deleted_by = None
+        self.save(update_fields=["is_deleted", "deleted_at", "deleted_by"])
+
+
+# ---------------------------------------------------------------- יומן פעולות
+
+class AuditAction(models.TextChoices):
+    CREATE = "create", "יצירה"
+    UPDATE = "update", "עדכון"
+    DELETE = "delete", "מחיקה"
+    VIEW = "view", "צפייה"
+    LOGIN = "login", "כניסה"
+    LOGOUT = "logout", "יציאה"
+    SEND = "send", "שליחה"
+    APPROVE = "approve", "אישור"
+
+
+class AuditLog(models.Model):
+    """תשובה 11.6 — תיעוד מי צפה, מי שינה ומתי."""
+
+    at = models.DateTimeField("מועד", default=timezone.now, db_index=True)
+    actor = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        verbose_name="מבצע",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="audit_entries",
+    )
+    actor_label = models.CharField("מבצע (טקסט)", max_length=200, blank=True)
+    action = models.CharField("פעולה", max_length=20, choices=AuditAction.choices)
+    model_label = models.CharField("סוג רשומה", max_length=100, blank=True)
+    object_id = models.CharField("מזהה רשומה", max_length=50, blank=True)
+    object_repr = models.CharField("תיאור רשומה", max_length=300, blank=True)
+    changes = models.JSONField("שינויים", default=dict, blank=True)
+    ip_address = models.GenericIPAddressField("כתובת IP", null=True, blank=True)
+    note = models.CharField("הערה", max_length=300, blank=True)
+
+    class Meta:
+        verbose_name = "רישום ביומן"
+        verbose_name_plural = "יומן פעולות"
+        ordering = ["-at"]
+
+    def __str__(self) -> str:
+        return f"{self.at:%d/%m/%Y %H:%M} · {self.actor_label} · {self.get_action_display()} · {self.object_repr}"
+
+    @classmethod
+    def record(cls, *, actor=None, action, obj=None, changes=None, ip=None, note=""):
+        return cls.objects.create(
+            actor=actor if getattr(actor, "pk", None) else None,
+            actor_label=str(actor) if actor else "מערכת",
+            action=action,
+            model_label=obj._meta.verbose_name if obj is not None else "",
+            object_id=str(getattr(obj, "pk", "")) if obj is not None else "",
+            object_repr=str(obj)[:300] if obj is not None else "",
+            changes=changes or {},
+            ip_address=ip,
+            note=note,
+        )

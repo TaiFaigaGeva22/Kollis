@@ -1,0 +1,423 @@
+"""
+עמוד השדרה של המערכת: לקוח ← פרויקט ← אימון ← יום (אושר בתשובה 3.1),
+לצד מדריכים וחניכים.
+"""
+
+from django.db import models
+from django.utils import timezone
+
+from apps.core.models import SoftDeleteModel, TimeStampedModel
+
+
+# ---------------------------------------------------------------- סוגי הדרכה
+
+class TrainingType(TimeStampedModel):
+    """
+    תשובה 3.6 — נהיגת שטח, נהיגת כביש, משולב, הטסת רחפנים.
+    שמור כטבלה ולא כרשימה קשיחה, כדי שאפשר יהיה להוסיף סוג בלי לגעת בקוד.
+    """
+
+    name = models.CharField("שם סוג ההדרכה", max_length=100, unique=True)
+    short_code = models.CharField("קוד מקוצר", max_length=20, blank=True)
+    is_active = models.BooleanField("פעיל", default=True)
+    order = models.PositiveIntegerField("סדר תצוגה", default=0)
+
+    class Meta:
+        verbose_name = "סוג הדרכה"
+        verbose_name_plural = "סוגי הדרכה"
+        ordering = ["order", "name"]
+
+    def __str__(self) -> str:
+        return self.name
+
+
+# ---------------------------------------------------------------- לקוחות
+
+class Client(SoftDeleteModel, TimeStampedModel):
+    name = models.CharField("שם הלקוח", max_length=200)
+    company_id = models.CharField("ח.פ", max_length=30, blank=True)
+    contact_name = models.CharField("איש קשר", max_length=120, blank=True)
+    contact_role = models.CharField("תפקיד איש הקשר", max_length=120, blank=True)
+    phone = models.CharField("טלפון", max_length=40, blank=True)
+    email = models.EmailField("דוא״ל", blank=True)
+    payment_terms = models.CharField("תנאי תשלום", max_length=100, blank=True)
+    country = models.CharField("מדינה", max_length=80, default="ישראל", blank=True)
+    requires_nda = models.BooleanField("דורש הסכם סודיות", default=False)
+    special_requirements = models.TextField("דרישות מיוחדות", blank=True)
+    notes = models.TextField("הערות", blank=True)
+
+    class Meta:
+        verbose_name = "לקוח"
+        verbose_name_plural = "לקוחות"
+        ordering = ["name"]
+
+    def __str__(self) -> str:
+        return self.name
+
+
+# ---------------------------------------------------------------- מדריכים
+
+class EmploymentType(models.TextChoices):
+    EMPLOYEE = "employee", "שכיר"
+    INVOICE = "invoice", "חשבונית"
+    RESERVIST = "reservist", "מילואימניק"
+    GUEST = "guest", "מדריך אורח"
+
+
+class Instructor(SoftDeleteModel, TimeStampedModel):
+    """
+    שדות לפי תשובה 2.1. מדריך אינו משתמש במערכת — הוא מקבל קישור אישי בלבד
+    (תשובות 1.3, 11.5).
+    """
+
+    full_name = models.CharField("שם מלא", max_length=140)
+    phone = models.CharField("טלפון", max_length=40, blank=True)
+    email = models.EmailField("דוא״ל", blank=True)
+
+    completed_instructor_course = models.BooleanField("עבר סדרת מדריכים", default=False)
+    from_mobility_unit = models.BooleanField("מיחידת הניוד", default=False)
+
+    employment_type = models.CharField(
+        "תנאי העסקה", max_length=20, choices=EmploymentType.choices, blank=True
+    )
+
+    equipment_size = models.CharField("מידה לציוד", max_length=40, blank=True)
+    languages = models.CharField("שפות", max_length=200, blank=True)
+
+    # תשובה 2.4 — גלוי רק למי שסומן «רשאי לראות תעריפים ושכר».
+    day_rate = models.DecimalField(
+        "תעריף ליום", max_digits=10, decimal_places=2, null=True, blank=True
+    )
+
+    is_active = models.BooleanField(
+        "פעיל לשיבוץ",
+        default=True,
+        help_text="תשובה 1.5 — מדריך שמפסיק לעבוד יורד מהאפשרויות לשיבוץ, "
+                  "והמשובים שכתב נשמרים.",
+    )
+    notes = models.TextField("הערות", blank=True)
+
+    class Meta:
+        verbose_name = "מדריך"
+        verbose_name_plural = "מדריכים"
+        ordering = ["full_name"]
+
+    def __str__(self) -> str:
+        return self.full_name
+
+
+class InstructorDocumentType(models.TextChoices):
+    AGREEMENT = "agreement", "הסכם עבודה (חו״ל)"
+    PASSPORT = "passport", "צילום דרכון"
+    INSURANCE = "insurance", "ביטוח"
+    OTHER = "other", "אחר"
+
+
+class InstructorDocument(TimeStampedModel):
+    """תשובה 2.5 — הסכם לפרויקטי חו״ל, צילום דרכון, ביטוח."""
+
+    instructor = models.ForeignKey(
+        Instructor, verbose_name="מדריך", on_delete=models.CASCADE, related_name="documents"
+    )
+    doc_type = models.CharField(
+        "סוג מסמך", max_length=20, choices=InstructorDocumentType.choices
+    )
+    file = models.FileField("קובץ", upload_to="instructors/%Y/")
+    title = models.CharField("כותרת", max_length=200, blank=True)
+    valid_until = models.DateField("בתוקף עד", null=True, blank=True)
+    notes = models.TextField("הערות", blank=True)
+
+    class Meta:
+        verbose_name = "מסמך מדריך"
+        verbose_name_plural = "מסמכי מדריכים"
+        ordering = ["-created_at"]
+
+    def __str__(self) -> str:
+        return f"{self.instructor} · {self.get_doc_type_display()}"
+
+
+# ---------------------------------------------------------------- פרויקטים
+
+class ProjectStatus(models.TextChoices):
+    """תשובה 3.4 — הרשימה שאושרה."""
+
+    INQUIRY = "inquiry", "פנייה"
+    QUOTE = "quote", "הצעת מחיר"
+    APPROVED = "approved", "אושר"
+    STAFFED = "staffed", "שובץ"
+    IN_PROGRESS = "in_progress", "בביצוע"
+    DONE = "done", "הסתיים"
+    FEEDBACK_SUBMITTED = "feedback_submitted", "משובים הוגשו"
+    REPORT_SENT = "report_sent", "דוח נשלח"
+    INVOICED = "invoiced", "חשבונית"
+
+
+class Project(SoftDeleteModel, TimeStampedModel):
+    """
+    תשובה 3.3 — חוץ משם ולקוח, כל השאר לא חובה. שדה חסר מסומן כלא-מלא
+    ולא חוסם עבודה.
+    """
+
+    name = models.CharField("שם הפרויקט", max_length=200)
+    client = models.ForeignKey(
+        Client, verbose_name="לקוח", on_delete=models.PROTECT, related_name="projects"
+    )
+    training_type = models.ForeignKey(
+        TrainingType,
+        verbose_name="סוג הדרכה",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="projects",
+    )
+    start_date = models.DateField("תאריך התחלה", null=True, blank=True)
+    end_date = models.DateField("תאריך סיום", null=True, blank=True)
+    location = models.CharField("מיקום", max_length=200, blank=True)
+    country = models.CharField("מדינה", max_length=80, default="ישראל", blank=True)
+    status = models.CharField(
+        "סטטוס", max_length=30, choices=ProjectStatus.choices, default=ProjectStatus.INQUIRY
+    )
+    notes = models.TextField("הערות", blank=True)
+
+    class Meta:
+        verbose_name = "פרויקט"
+        verbose_name_plural = "פרויקטים"
+        ordering = ["-start_date", "name"]
+
+    def __str__(self) -> str:
+        return f"{self.client.name} · {self.name}"
+
+    @property
+    def is_abroad(self) -> bool:
+        return bool(self.country) and self.country.strip() != "ישראל"
+
+    def missing_fields(self) -> list[str]:
+        """מה עוד לא מולא — מוצג כתזכורת, לא כחסימה."""
+        missing = []
+        if not self.training_type:
+            missing.append("סוג הדרכה")
+        if not self.start_date:
+            missing.append("תאריך התחלה")
+        if not self.location:
+            missing.append("מיקום")
+        return missing
+
+
+# ---------------------------------------------------------------- אימונים
+
+class Training(SoftDeleteModel, TimeStampedModel):
+    project = models.ForeignKey(
+        Project, verbose_name="פרויקט", on_delete=models.CASCADE, related_name="trainings"
+    )
+    name = models.CharField(
+        "שם האימון", max_length=200,
+        help_text="לדוגמה: «הסמכה דו-יומית — מתחמים» או «מחזור 3»",
+    )
+    training_type = models.ForeignKey(
+        TrainingType,
+        verbose_name="סוג הדרכה",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="trainings",
+    )
+    start_date = models.DateField("תאריך התחלה", null=True, blank=True)
+    end_date = models.DateField("תאריך סיום", null=True, blank=True)
+    location = models.CharField("מיקום", max_length=200, blank=True)
+
+    # מופיע בכותרת המשוב ובסיכום — «סוג רכב: טויוטה היילקס»
+    vehicle_type = models.CharField("סוג רכב", max_length=160, blank=True)
+
+    expected_trainees = models.PositiveIntegerField(
+        "מספר חניכים מתוכנן", null=True, blank=True
+    )
+    notes = models.TextField("הערות", blank=True)
+
+    class Meta:
+        verbose_name = "אימון"
+        verbose_name_plural = "אימונים"
+        ordering = ["-start_date", "name"]
+
+    def __str__(self) -> str:
+        return f"{self.project.client.name} · {self.name}"
+
+    @property
+    def client(self) -> Client:
+        return self.project.client
+
+    @property
+    def date_range_display(self) -> str:
+        """«16-17.8.2026» או «25.8.2026», בפורמט שמופיע בסיכומים היום."""
+        if not self.start_date:
+            return ""
+        if not self.end_date or self.end_date == self.start_date:
+            return self.start_date.strftime("%-d.%-m.%Y") if hasattr(self.start_date, "strftime") else ""
+        if (self.start_date.year, self.start_date.month) == (self.end_date.year, self.end_date.month):
+            return f"{self.start_date.day}-{self.end_date.day}.{self.end_date.month}.{self.end_date.year}"
+        return f"{self.start_date.day}.{self.start_date.month} - {self.end_date.day}.{self.end_date.month}.{self.end_date.year}"
+
+    @property
+    def trainee_count(self) -> int:
+        return self.enrollments.count()
+
+    @property
+    def instructor_count(self) -> int:
+        return self.assignments.count()
+
+
+class TrainingDay(TimeStampedModel):
+    """
+    יום בתוך אימון. שדה הסילבוס הוא מה שנכנס לסיכום תחת
+    «לו״ז עקרוני ותכנים שבוצעו — יום N».
+    """
+
+    training = models.ForeignKey(
+        Training, verbose_name="אימון", on_delete=models.CASCADE, related_name="days"
+    )
+    day_number = models.PositiveIntegerField("יום מספר", default=1)
+    date = models.DateField("תאריך", null=True, blank=True)
+    syllabus = models.TextField(
+        "לו״ז ותכנים שבוצעו",
+        blank=True,
+        help_text="שורה לכל נושא. הטקסט הזה נכנס כמו שהוא לסיכום האימון.",
+    )
+
+    class Meta:
+        verbose_name = "יום אימון"
+        verbose_name_plural = "ימי אימון"
+        ordering = ["training", "day_number"]
+        unique_together = [("training", "day_number")]
+
+    def __str__(self) -> str:
+        return f"{self.training.name} · יום {self.day_number}"
+
+
+class TrainingAssignment(TimeStampedModel):
+    """
+    שיבוץ מדריך לאימון. תשובה 8.3 — אין כללי חסימה: השיבוץ נסגר טלפונית
+    מול המדריך, והרישום כאן הוא לניהול פנימי בלבד.
+    """
+
+    training = models.ForeignKey(
+        Training, verbose_name="אימון", on_delete=models.CASCADE, related_name="assignments"
+    )
+    instructor = models.ForeignKey(
+        Instructor, verbose_name="מדריך", on_delete=models.PROTECT, related_name="assignments"
+    )
+    is_head = models.BooleanField(
+        "מדריך ראשי",
+        default=False,
+        help_text="המדריך הראשי הוא מי שרואה את ריכוז המשובים וכותב את הסיכום.",
+    )
+    notified_at = models.DateTimeField("הודעת שיבוץ נשלחה", null=True, blank=True)
+    reminder_sent_at = models.DateTimeField("תזכורת נשלחה", null=True, blank=True)
+    notes = models.TextField("הערות", blank=True)
+
+    class Meta:
+        verbose_name = "שיבוץ מדריך"
+        verbose_name_plural = "שיבוצי מדריכים"
+        unique_together = [("training", "instructor")]
+        ordering = ["-is_head", "instructor__full_name"]
+
+    def __str__(self) -> str:
+        suffix = " (ראשי)" if self.is_head else ""
+        return f"{self.instructor.full_name} · {self.training.name}{suffix}"
+
+
+class WorkDayType(models.TextChoices):
+    """תשובה 3.8 — יום הדרכה או יום השתלמות; השתלמות אינה בכל אימון."""
+
+    TRAINING = "training", "יום הדרכה"
+    DEVELOPMENT = "development", "יום השתלמות"
+    TRAVEL = "travel", "יום נסיעה/טיסה"
+
+
+class WorkDay(TimeStampedModel):
+    """
+    יום עבודה של מדריך — הבסיס לדוח «כמות הדרכות פר מדריך» לחישוב שכר
+    (תשובות 2.6, 9.1).
+    """
+
+    instructor = models.ForeignKey(
+        Instructor, verbose_name="מדריך", on_delete=models.CASCADE, related_name="work_days"
+    )
+    training = models.ForeignKey(
+        Training,
+        verbose_name="אימון",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="work_days",
+    )
+    date = models.DateField("תאריך", default=timezone.localdate)
+    day_type = models.CharField(
+        "סוג יום", max_length=20, choices=WorkDayType.choices, default=WorkDayType.TRAINING
+    )
+    counts_for_pay = models.BooleanField("נספר לתשלום", default=True)
+    notes = models.CharField("הערה", max_length=200, blank=True)
+
+    class Meta:
+        verbose_name = "יום עבודה"
+        verbose_name_plural = "ימי עבודה"
+        ordering = ["-date"]
+
+    def __str__(self) -> str:
+        return f"{self.instructor.full_name} · {self.date:%d/%m/%Y} · {self.get_day_type_display()}"
+
+
+# ---------------------------------------------------------------- חניכים
+
+class Trainee(SoftDeleteModel, TimeStampedModel):
+    """
+    תשובה 4.4 — החניך הוא ישות שקיימת לאורך זמן, כדי שאפשר יהיה לראות
+    את ההיסטוריה שלו בין אימונים.
+    תשובה 4.3 — בחו״ל השם הוא המזהה.
+    תשובה 11.3 — על אזרחים זרים נשמרים שם ומדינה בלבד.
+    """
+
+    full_name = models.CharField("שם מלא", max_length=140)
+    organization = models.CharField("יחידה / ארגון", max_length=160, blank=True)
+    phone = models.CharField("טלפון", max_length=40, blank=True)
+    prior_certifications = models.TextField("הסמכות קודמות", blank=True)
+    country = models.CharField("מדינה", max_length=80, default="ישראל", blank=True)
+    notes = models.TextField("הערות", blank=True)
+
+    class Meta:
+        verbose_name = "חניך"
+        verbose_name_plural = "חניכים"
+        ordering = ["full_name"]
+        indexes = [models.Index(fields=["full_name"])]
+
+    def __str__(self) -> str:
+        if self.organization:
+            return f"{self.full_name} ({self.organization})"
+        return self.full_name
+
+
+class Enrollment(TimeStampedModel):
+    """שיוך חניך לאימון."""
+
+    training = models.ForeignKey(
+        Training, verbose_name="אימון", on_delete=models.CASCADE, related_name="enrollments"
+    )
+    trainee = models.ForeignKey(
+        Trainee, verbose_name="חניך", on_delete=models.PROTECT, related_name="enrollments"
+    )
+    serial = models.PositiveIntegerField(
+        "מס״ד", null=True, blank=True, help_text="הסדר שבו החניך מופיע בטבלאות ובדוחות."
+    )
+    exam_score = models.PositiveIntegerField(
+        "ציון מבחן", null=True, blank=True,
+        help_text="נכנס לטבלת «ציוני מבחנים» בסיכום ולשורת «מבחן עיוני מסכם» במשוב.",
+    )
+    certificate_issued_at = models.DateTimeField("תעודה הונפקה", null=True, blank=True)
+    notes = models.TextField("הערות", blank=True)
+
+    class Meta:
+        verbose_name = "שיוך חניך לאימון"
+        verbose_name_plural = "חניכים באימון"
+        unique_together = [("training", "trainee")]
+        ordering = ["serial", "trainee__full_name"]
+
+    def __str__(self) -> str:
+        return f"{self.trainee.full_name} · {self.training.name}"

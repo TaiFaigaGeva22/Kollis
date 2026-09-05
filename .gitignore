@@ -1,0 +1,21 @@
+# סביבת פייתון
+.venv/
+__pycache__/
+*.py[cod]
+
+# מסד נתונים מקומי — לא עולה לגיטהאב
+*.sqlite3
+*.sqlite3-journal
+
+# קבצים שהועלו למערכת (מסמכים, תמונות) — מידע, לא קוד
+media/
+staticfiles/
+
+# סודות
+.env
+
+# מערכת הפעלה ועורך
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

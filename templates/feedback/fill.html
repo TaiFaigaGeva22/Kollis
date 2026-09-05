@@ -1,0 +1,113 @@
+{% extends "base_public.html" %}
+
+{% block title %}{{ trainee.full_name }} · משוב{% endblock %}
+{% block topsub %}{{ trainee.full_name }}{% endblock %}
+
+{% block content %}
+
+<div class="card">
+  <h2>{{ trainee.full_name }}</h2>
+  <dl class="meta">
+    {% if trainee.organization %}<dt>יחידה</dt><dd>{{ trainee.organization }}</dd>{% endif %}
+    <dt>אימון</dt><dd>{{ training.name }}</dd>
+    <dt>מדריך</dt><dd>{{ assignment.instructor.full_name }}</dd>
+  </dl>
+  <p style="margin-top:12px"><a href="{% url 'feedback:overview' assignment.token %}">← חזרה לרשימת החניכים</a></p>
+</div>
+
+{% if missing %}
+<div class="card">
+  <div class="missing">
+    <b>עוד חסר כדי שהמשוב הזה ייחשב מוכן:</b>
+    <ul>{% for item in missing %}<li>{{ item }}</li>{% endfor %}</ul>
+  </div>
+</div>
+{% endif %}
+
+<form method="post" id="feedbackForm">
+  {% csrf_token %}
+
+  {% for rating in ratings %}
+    <div class="crit">
+      <div class="crit-title">{{ rating.form_criterion.title_snapshot }}</div>
+      {% if rating.form_criterion.description_snapshot %}
+        <div class="crit-desc">{{ rating.form_criterion.description_snapshot }}</div>
+      {% endif %}
+
+      <div class="scale">
+        {% for value in score_range %}
+          <input type="radio"
+                 id="s{{ rating.form_criterion_id }}_{{ value }}"
+                 name="score_{{ rating.form_criterion_id }}"
+                 value="{{ value }}"
+                 {% if rating.score == value %}checked{% endif %}>
+          <label for="s{{ rating.form_criterion_id }}_{{ value }}">{{ value }}</label>
+        {% endfor %}
+      </div>
+      <div class="scale-hint"><span>1 · נמוך</span><span>5 · גבוה</span></div>
+
+      <textarea name="comment_{{ rating.form_criterion_id }}"
+                placeholder="פירוט מילולי — כמה מילים">{{ rating.comment }}</textarea>
+    </div>
+  {% endfor %}
+
+  {% if form.include_exam_score %}
+    <div class="crit">
+      <div class="crit-title">מבחן עיוני מסכם</div>
+      <label class="field" for="exam_score">ציון</label>
+      <input type="number" id="exam_score" name="exam_score" min="0" max="100"
+             value="{{ response.exam_score|default_if_none:'' }}">
+    </div>
+  {% endif %}
+
+  <div class="card">
+    <h3>דגשים לשיפור <span class="required">*</span></h3>
+    <p class="hint">לפחות {{ min_notes }}. אפשר להוסיף עוד.</p>
+    <div class="note-list" data-notes="improve">
+      {% for note in improve_notes %}
+        <textarea name="note_improve" placeholder="דגש לשיפור">{% if note %}{{ note.text }}{% endif %}</textarea>
+      {% endfor %}
+    </div>
+    <button type="button" class="addnote" data-add="improve">+ הוספת דגש לשיפור</button>
+  </div>
+
+  <div class="card">
+    <h3>דגשים לשימור <span class="required">*</span></h3>
+    <p class="hint">לפחות {{ min_notes }}. אפשר להוסיף עוד.</p>
+    <div class="note-list" data-notes="maintain">
+      {% for note in maintain_notes %}
+        <textarea name="note_maintain" placeholder="דגש לשימור">{% if note %}{{ note.text }}{% endif %}</textarea>
+      {% endfor %}
+    </div>
+    <button type="button" class="addnote" data-add="maintain">+ הוספת דגש לשימור</button>
+  </div>
+</form>
+
+<footer>נשמר רק בלחיצה על «שמירה».</footer>
+
+<script>
+document.querySelectorAll('.addnote').forEach(function (button) {
+  button.addEventListener('click', function () {
+    var kind = button.dataset.add;
+    var list = document.querySelector('.note-list[data-notes="' + kind + '"]');
+    var area = document.createElement('textarea');
+    area.name = 'note_' + kind;
+    area.placeholder = kind === 'improve' ? 'דגש לשיפור' : 'דגש לשימור';
+    list.appendChild(area);
+    area.focus();
+  });
+});
+</script>
+
+{% endblock %}
+
+{% block stickybar %}
+<div class="stickybar">
+  <div class="inner">
+    <button class="btn" type="submit" form="feedbackForm" name="action" value="save">שמירה</button>
+    <button class="btn btn-main" style="flex:1" type="submit" form="feedbackForm" name="action" value="next">
+      שמירה וחזרה לרשימה
+    </button>
+  </div>
+</div>
+{% endblock %}

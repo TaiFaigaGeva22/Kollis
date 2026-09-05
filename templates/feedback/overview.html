@@ -1,0 +1,67 @@
+{% extends "base_public.html" %}
+
+{% block title %}{{ form.title }}{% endblock %}
+{% block topsub %}{{ client.name }}{% endblock %}
+
+{% block content %}
+
+<div class="card">
+  <h2>{{ form.title }}</h2>
+  <dl class="meta">
+    <dt>לקוח</dt><dd>{{ client.name }}</dd>
+    {% if training.date_range_display %}<dt>תאריך אימון</dt><dd>{{ training.date_range_display }}</dd>{% endif %}
+    <dt>מדריך</dt><dd>{{ assignment.instructor.full_name }}</dd>
+    {% if form.effective_vehicle_type %}<dt>סוג רכב</dt><dd>{{ form.effective_vehicle_type }}</dd>{% endif %}
+  </dl>
+  {% if form.notes_to_instructor %}
+    <p class="hint" style="margin-top:12px">{{ form.notes_to_instructor|linebreaksbr }}</p>
+  {% endif %}
+</div>
+
+{% if already_submitted %}
+  <div class="card">
+    <h3>המשובים נשלחו</h3>
+    <p class="hint">כל המשובים באימון הזה כבר הוגשו. תודה.</p>
+  </div>
+{% endif %}
+
+<div class="card">
+  <h3>חניכים למילוי</h3>
+  <p class="hint">לחיצה על שם פותחת את המשוב שלו.</p>
+
+  {% for row in rows %}
+    <a class="trainee-row" href="{% url 'feedback:fill' assignment.token row.enrollment.id %}">
+      <span class="name">
+        {{ row.trainee.full_name }}
+        {% if row.trainee.organization %}<span class="org">{{ row.trainee.organization }}</span>{% endif %}
+      </span>
+      <span class="state state-{{ row.state }}">
+        {% if row.state == 'submitted' %}הוגש
+        {% elif row.state == 'ready' %}מוכן
+        {% elif row.state == 'draft' %}חסר {{ row.missing_count }}
+        {% else %}לא התחיל{% endif %}
+      </span>
+    </a>
+  {% empty %}
+    <p class="hint">עדיין לא הוזנה רשימת חניכים לאימון הזה. פנה למרכז התפעול.</p>
+  {% endfor %}
+</div>
+
+<footer>המשוב נשמר תוך כדי. אפשר לעצור ולחזור מאותו קישור.</footer>
+
+{% endblock %}
+
+{% block stickybar %}
+{% if rows and not already_submitted %}
+<div class="stickybar">
+  <div class="inner">
+    <form method="post" action="{% url 'feedback:submit_all' assignment.token %}" style="flex:1">
+      {% csrf_token %}
+      <button class="btn btn-main btn-block" type="submit" {% if not all_ready %}disabled{% endif %}>
+        {% if all_ready %}שליחת כל המשובים{% else %}יש להשלים את כל החניכים{% endif %}
+      </button>
+    </form>
+  </div>
+</div>
+{% endif %}
+{% endblock %}

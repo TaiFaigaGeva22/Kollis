@@ -1,0 +1,144 @@
+{% load static %}<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>{% block title %}משוב · קוליס{% endblock %}</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Assistant:wght@400;500;600;700&display=swap">
+<style>
+:root{
+  --green:#12452F; --green-2:#1B5C3F; --green-soft:#E4EFE9; --green-ink:#0C3222;
+  --ground:#F4F6F4; --surface:#FFFFFF; --surface-2:#F8FAF8;
+  --ink:#16211C; --ink-2:#4C5C55; --ink-3:#7F8F88;
+  --line:#DCE4DF; --line-2:#EBF0EC;
+  --amber:#9A6410; --amber-soft:#F7EEDC;
+  --alert:#A63A2A; --alert-soft:#F8E7E3;
+  --radius:12px;
+  --body:"Assistant","Segoe UI",system-ui,sans-serif;
+}
+*{box-sizing:border-box}
+html{direction:rtl}
+body{
+  margin:0; background:var(--ground); color:var(--ink);
+  font-family:var(--body); font-size:16px; line-height:1.6;
+  -webkit-font-smoothing:antialiased; -webkit-text-size-adjust:100%;
+}
+a{color:var(--green-2)}
+
+.topbar{
+  background:var(--green); color:#fff; padding:14px 18px;
+  position:sticky; top:0; z-index:20;
+}
+.topbar .brand{font-weight:700; font-size:15px; letter-spacing:.02em}
+.topbar .sub{font-size:13px; opacity:.82; margin-top:2px}
+
+.wrap{max-width:720px; margin:0 auto; padding:16px 16px 120px}
+
+.card{
+  background:var(--surface); border:1px solid var(--line);
+  border-radius:var(--radius); padding:16px; margin-bottom:14px;
+}
+.card h2{font-size:17px; margin:0 0 10px}
+.card h3{font-size:15px; margin:0 0 6px}
+
+.meta{display:grid; grid-template-columns:auto 1fr; gap:6px 14px; font-size:14.5px}
+.meta dt{color:var(--ink-3)}
+.meta dd{margin:0; color:var(--ink)}
+
+.btn{
+  display:inline-flex; align-items:center; justify-content:center; gap:8px;
+  border:1px solid var(--line); background:var(--surface-2); color:var(--ink);
+  border-radius:10px; padding:12px 18px; font:inherit; font-weight:600;
+  cursor:pointer; text-decoration:none; min-height:48px;
+}
+.btn:active{transform:translateY(1px)}
+.btn-main{background:var(--green); border-color:var(--green); color:#fff}
+.btn-block{width:100%}
+.btn:disabled{opacity:.5; cursor:not-allowed}
+
+.stickybar{
+  position:fixed; inset-inline:0; bottom:0; z-index:30;
+  background:var(--surface); border-top:1px solid var(--line);
+  padding:12px 16px calc(12px + env(safe-area-inset-bottom));
+}
+.stickybar .inner{max-width:720px; margin:0 auto; display:flex; gap:10px}
+
+/* --- רשימת חניכים --- */
+.trainee-row{
+  display:flex; align-items:center; gap:12px; padding:14px 4px;
+  border-bottom:1px solid var(--line-2); text-decoration:none; color:inherit;
+}
+.trainee-row:last-child{border-bottom:none}
+.trainee-row .name{flex:1; font-weight:600}
+.trainee-row .org{display:block; font-weight:400; font-size:13.5px; color:var(--ink-3)}
+.state{font-size:12.5px; font-weight:700; padding:4px 10px; border-radius:99px; white-space:nowrap}
+.state-not_started{background:var(--surface-2); color:var(--ink-3); border:1px solid var(--line)}
+.state-draft{background:var(--amber-soft); color:var(--amber)}
+.state-ready{background:var(--green-soft); color:var(--green-ink)}
+.state-submitted{background:var(--green); color:#fff}
+
+/* --- קריטריון --- */
+.crit{border:1px solid var(--line); border-radius:var(--radius); padding:14px; margin-bottom:12px; background:var(--surface)}
+.crit-title{font-weight:700; font-size:16px}
+.crit-desc{font-size:14px; color:var(--ink-2); margin-top:4px; line-height:1.5}
+
+.scale{display:flex; gap:6px; margin-top:12px}
+.scale input{position:absolute; opacity:0; pointer-events:none}
+.scale label{
+  flex:1; text-align:center; padding:12px 0; border:1px solid var(--line);
+  border-radius:10px; font-weight:700; cursor:pointer; background:var(--surface-2);
+  min-height:48px; display:flex; align-items:center; justify-content:center;
+}
+.scale input:checked + label{background:var(--green); border-color:var(--green); color:#fff}
+.scale-hint{display:flex; justify-content:space-between; font-size:12px; color:var(--ink-3); margin-top:5px}
+
+textarea, input[type=number], input[type=text]{
+  width:100%; font:inherit; color:var(--ink); background:var(--surface-2);
+  border:1px solid var(--line); border-radius:10px; padding:10px 12px;
+  margin-top:10px; resize:vertical; direction:rtl;
+}
+textarea:focus, input:focus{outline:none; border-color:var(--green-2); background:var(--surface)}
+textarea{min-height:64px}
+label.field{display:block; font-size:14px; font-weight:600; margin-top:12px}
+
+.note-list textarea{min-height:56px}
+.addnote{
+  background:none; border:1px dashed var(--line); color:var(--green-2);
+  border-radius:10px; padding:10px; width:100%; font:inherit; font-weight:600;
+  cursor:pointer; margin-top:8px;
+}
+
+.msg{padding:11px 14px; border-radius:10px; margin-bottom:10px; font-size:14.5px}
+.msg-success{background:var(--green-soft); color:var(--green-ink)}
+.msg-error{background:var(--alert-soft); color:var(--alert)}
+
+.missing{background:var(--amber-soft); color:var(--amber); border-radius:10px; padding:12px 14px; font-size:14px}
+.missing ul{margin:6px 0 0; padding-inline-start:18px}
+
+.required{color:var(--alert); font-weight:700}
+.hint{font-size:13.5px; color:var(--ink-3); margin-top:4px}
+footer{text-align:center; color:var(--ink-3); font-size:13px; padding:24px 0}
+</style>
+</head>
+<body>
+
+<div class="topbar">
+  <div class="brand">Kollis · קוליס</div>
+  <div class="sub">{% block topsub %}טופס משוב{% endblock %}</div>
+</div>
+
+<div class="wrap">
+  {% if messages %}
+    {% for message in messages %}
+      <div class="msg msg-{% if message.tags == 'error' %}error{% else %}success{% endif %}">{{ message }}</div>
+    {% endfor %}
+  {% endif %}
+  {% block content %}{% endblock %}
+</div>
+
+{% block stickybar %}{% endblock %}
+
+</body>
+</html>

@@ -1,0 +1,113 @@
+"""
+טעינת נתוני בסיס: סוגי ההדרכה ומאגר הקריטריונים ההתחלתי.
+
+הקריטריונים לקוחים מטופס המשוב האמיתי של החברה. אפשר וצריך להוסיף עליהם
+במסך «מאגר קריטריונים» — הפקודה הזו לא מוחקת ולא דורסת מה שכבר קיים.
+
+הרצה:  python manage.py seed_kollis
+"""
+
+from django.core.management.base import BaseCommand
+from django.db import transaction
+
+from apps.feedback.models import Criterion
+from apps.training.models import TrainingType
+
+TRAINING_TYPES = [
+    ("נהיגת שטח", "offroad", 1),
+    ("נהיגת כביש", "road", 2),
+    ("משולב שטח וכביש", "combined", 3),
+    ("הטסת רחפנים", "drone", 4),
+]
+
+# (כותרת, משפט מפרט, קטגוריה, סוגי הדרכה, סדר)
+CRITERIA = [
+    (
+        "תוכן עיוני",
+        "הכרת הרכב ומערכותיו, שיעור נהיגת שטח, שיעור גרירה וחילוץ, "
+        "שיעור נהיגה בכבישים מפותלים, דגשים לנהיגה ברכב ממוגן",
+        "ידע ולמידה",
+        ["נהיגת שטח", "נהיגת כביש", "משולב שטח וכביש"],
+        1,
+    ),
+    (
+        "בדיקות מקדימות לנהיגה",
+        "נוזלים תא מנוע, גלגלים, אורות",
+        "בטיחות ותקינות",
+        ["נהיגת שטח", "נהיגת כביש", "משולב שטח וכביש"],
+        2,
+    ),
+    (
+        "תרגולות מגרש סטרילי",
+        "תרגול מצבי חירום וקיצון, תרגולות מימד",
+        "שליטה ברכב",
+        ["נהיגת שטח", "נהיגת כביש", "משולב שטח וכביש"],
+        3,
+    ),
+    (
+        "נהיגת שטח",
+        "תפעול טכני, שימוש בגיר ותיבת העברה, קריאת שטח, בחירת נתיב ומעבר מכשולים",
+        "שליטה ברכב",
+        ["נהיגת שטח", "משולב שטח וכביש"],
+        4,
+    ),
+    (
+        "נהיגה בכביש מהיר",
+        "צפי ותכנון, מיקום נכון בכביש, הימנעות מסכנות, תפעול טכני",
+        "תודעת מצב",
+        ["נהיגת כביש", "משולב שטח וכביש"],
+        5,
+    ),
+    (
+        "תרגול נהיגה הררי מפותל",
+        "תפעול גיר בהתאם לשימוש בכוח זמין, שימוש בגיר לצורך בלימת מנוע בירידות "
+        "ממושכות, עבודה נכונה בסיבובים, עבודת הגה",
+        "שליטה ברכב",
+        ["נהיגת כביש", "משולב שטח וכביש"],
+        6,
+    ),
+    (
+        "נהיגה ברכב ממוגן",
+        "הימנעות מהעברות משקל, התמודדות עם מרחקי עצירה ושמירת מרחק, נהיגת שטח, "
+        "ירידות ממושכות ושימוש בעזרי בלימה",
+        "שליטה ברכב",
+        ["נהיגת שטח", "נהיגת כביש", "משולב שטח וכביש"],
+        7,
+    ),
+]
+
+
+class Command(BaseCommand):
+    help = "טוען סוגי הדרכה ומאגר קריטריונים התחלתי (בטוח להרצה חוזרת)"
+
+    @transaction.atomic
+    def handle(self, *args, **options):
+        types_by_name = {}
+        created_types = 0
+        for name, code, order in TRAINING_TYPES:
+            obj, created = TrainingType.objects.get_or_create(
+                name=name, defaults={"short_code": code, "order": order}
+            )
+            types_by_name[name] = obj
+            created_types += int(created)
+
+        created_criteria = 0
+        for title, description, category, type_names, order in CRITERIA:
+            criterion, created = Criterion.objects.get_or_create(
+                title=title,
+                defaults={
+                    "description": description,
+                    "category": category,
+                    "order": order,
+                },
+            )
+            if created:
+                created_criteria += 1
+                criterion.training_types.set(
+                    [types_by_name[n] for n in type_names if n in types_by_name]
+                )
+
+        self.stdout.write(self.style.SUCCESS(
+            f"נוספו {created_types} סוגי הדרכה ו-{created_criteria} קריטריונים. "
+            f"סה\"כ במאגר: {Criterion.objects.count()} קריטריונים."
+        ))

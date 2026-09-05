@@ -1,0 +1,407 @@
+"""
+מאגר הקריטריונים והמשובים.
+
+מבנה המשוב נגזר מהפורמטים האמיתיים של החברה:
+  כותרת + לקוח · פרטי אימון · טבלת קריטריונים (דירוג 1-5 + פירוט מילולי)
+  · דגשים לשיפור · דגשים לשימור
+"""
+
+import secrets
+
+from django.conf import settings
+from django.core.exceptions import ValidationError
+from django.core.validators import MaxValueValidator, MinValueValidator
+from django.db import models
+from django.utils import timezone
+
+from apps.core.models import SoftDeleteModel, TimeStampedModel
+from apps.training import models as tm
+
+
+# ---------------------------------------------------------------- מאגר קריטריונים
+
+class Criterion(SoftDeleteModel, TimeStampedModel):
+    """
+    קריטריון במאגר. הדרישה המפורשת: אפשר להוסיף קריטריונים חדשים בכל רגע.
+
+    קריטריון שכבר לא בשימוש מועבר לארכיון (is_active=False) ולא נמחק —
+    כך משובים ישנים שנשענים עליו נשארים שלמים.
+    """
+
+    title = models.CharField(
+        "כותרת הקריטריון", max_length=200,
+        help_text="לדוגמה: «נהיגת שטח»",
+    )
+    description = models.TextField(
+        "משפט מפרט",
+        blank=True,
+        help_text="המשפט שמופיע מתחת לכותרת. לדוגמה: «תפעול טכני, שימוש בגיר "
+                  "ותיבת העברה, קריאת שטח, בחירת נתיב ומעבר מכשולים».",
+    )
+    category = models.CharField(
+        "קטגוריה", max_length=120, blank=True,
+        help_text="לקיבוץ בלבד. אפשר להשאיר ריק.",
+    )
+    training_types = models.ManyToManyField(
+        tm.TrainingType,
+        verbose_name="רלוונטי לסוגי הדרכה",
+        blank=True,
+        related_name="criteria",
+        help_text="בבניית משוב יוצגו רק הקריטריונים של סוג ההדרכה. "
+                  "בלי סימון — הקריטריון יוצג תמיד.",
+    )
+    is_active = models.BooleanField(
+        "פעיל", default=True,
+        help_text="קריטריון לא פעיל נשאר במשובים קיימים אך לא מוצע לחדשים.",
+    )
+    order = models.PositiveIntegerField("סדר תצוגה", default=0)
+
+    class Meta:
+        verbose_name = "קריטריון"
+        verbose_name_plural = "מאגר קריטריונים"
+        ordering = ["order", "title"]
+
+    def __str__(self) -> str:
+        return self.title
+
+    @property
+    def full_text(self) -> str:
+        """הטקסט המלא כפי שהוא מופיע בטבלת המשוב."""
+        if self.description:
+            return f"{self.title} — {self.description}"
+        return self.title
+
+
+# ---------------------------------------------------------------- תבנית משוב
+
+class FormStatus(models.TextChoices):
+    DRAFT = "draft", "בבנייה"
+    SENT = "sent", "נשלח למדריכים"
+    CLOSED = "closed", "סגור"
+
+
+class FeedbackForm(TimeStampedModel):
+    """
+    תבנית המשוב של אימון מסוים — מה שבונה המשוב מרכיב לפני השליחה
+    (תשובה 5.13).
+    """
+
+    training = models.ForeignKey(
+        tm.Training, verbose_name="אימון", on_delete=models.CASCADE, related_name="feedback_forms"
+    )
+    title = models.CharField(
+        "כותרת המשוב", max_length=250,
+        help_text="לדוגמה: «אימון נהיגה מתקדמת — רכבת ישראל · משוב נהג»",
+    )
+    vehicle_type = models.CharField(
+        "סוג רכב", max_length=160, blank=True,
+        help_text="אם ריק — יילקח סוג הרכב של האימון.",
+    )
+    include_exam_score = models.BooleanField(
+        "כלול שורת «מבחן עיוני מסכם»", default=False,
+        help_text="שורת ציון בלי פירוט מילולי, כמו בפורמט של הרכבת.",
+    )
+    status = models.CharField(
+        "סטטוס", max_length=20, choices=FormStatus.choices, default=FormStatus.DRAFT
+    )
+    notes_to_instructor = models.TextField(
+        "הערה למדריך", blank=True,
+        help_text="טקסט חופשי שיופיע בראש טופס המילוי.",
+    )
+
+    class Meta:
+        verbose_name = "תבנית משוב"
+        verbose_name_plural = "תבניות משוב"
+        ordering = ["-created_at"]
+
+    def __str__(self) -> str:
+        return f"{self.title} · {self.training.name}"
+
+    @property
+    def effective_vehicle_type(self) -> str:
+        return self.vehicle_type or self.training.vehicle_type
+
+    def add_criterion(self, criterion: Criterion, order: int | None = None):
+        """מוסיף קריטריון מהמאגר לתבנית, עם שמירת נוסח."""
+        if order is None:
+            order = (self.items.aggregate(models.Max("order"))["order__max"] or 0) + 1
+        return FeedbackFormCriterion.objects.create(
+            form=self,
+            criterion=criterion,
+            title_snapshot=criterion.title,
+            description_snapshot=criterion.description,
+            order=order,
+        )
+
+
+class FeedbackFormCriterion(models.Model):
+    """
+    קריטריון בתוך תבנית, עם שמירת נוסח (snapshot).
+
+    הנוסח נשמר ברגע בניית התבנית, כך שעריכה של המאגר בהמשך לא משנה
+    למפרע משובים שכבר נכתבו.
+    """
+
+    form = models.ForeignKey(
+        FeedbackForm, verbose_name="תבנית", on_delete=models.CASCADE, related_name="items"
+    )
+    criterion = models.ForeignKey(
+        Criterion,
+        verbose_name="קריטריון מהמאגר",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="form_items",
+    )
+    title_snapshot = models.CharField("כותרת (כפי שנשמרה)", max_length=200)
+    description_snapshot = models.TextField("משפט מפרט (כפי שנשמר)", blank=True)
+    order = models.PositiveIntegerField("סדר", default=0)
+
+    class Meta:
+        verbose_name = "קריטריון בתבנית"
+        verbose_name_plural = "קריטריונים בתבנית"
+        ordering = ["order", "id"]
+
+    def __str__(self) -> str:
+        return self.title_snapshot
+
+    @property
+    def full_text(self) -> str:
+        if self.description_snapshot:
+            return f"{self.title_snapshot} — {self.description_snapshot}"
+        return self.title_snapshot
+
+
+# ---------------------------------------------------------------- שיבוץ מילוי
+
+def make_token() -> str:
+    return secrets.token_urlsafe(32)
+
+
+class FeedbackAssignment(TimeStampedModel):
+    """
+    הקישור האישי שנשלח למדריך. אין חשבון ואין סיסמה — הקישור עצמו הוא
+    ההרשאה (תשובות 1.3, 11.5).
+    """
+
+    form = models.ForeignKey(
+        FeedbackForm, verbose_name="תבנית", on_delete=models.CASCADE, related_name="assignments"
+    )
+    instructor = models.ForeignKey(
+        tm.Instructor, verbose_name="מדריך", on_delete=models.PROTECT, related_name="feedback_assignments"
+    )
+    token = models.CharField(
+        "אסימון קישור", max_length=64, unique=True, default=make_token, editable=False
+    )
+    sent_at = models.DateTimeField("נשלח בתאריך", null=True, blank=True)
+    opened_at = models.DateTimeField("נפתח לראשונה", null=True, blank=True)
+    expires_at = models.DateTimeField("בתוקף עד", null=True, blank=True)
+    is_revoked = models.BooleanField("בוטל", default=False)
+
+    class Meta:
+        verbose_name = "שיבוץ מילוי משוב"
+        verbose_name_plural = "שיבוצי מילוי משוב"
+        unique_together = [("form", "instructor")]
+        ordering = ["-created_at"]
+
+    def __str__(self) -> str:
+        return f"{self.instructor.full_name} · {self.form.title}"
+
+    def save(self, *args, **kwargs):
+        if not self.expires_at:
+            days = getattr(settings, "FEEDBACK_LINK_VALID_DAYS", 60)
+            self.expires_at = timezone.now() + timezone.timedelta(days=days)
+        super().save(*args, **kwargs)
+
+    @property
+    def url(self) -> str:
+        base = getattr(settings, "SITE_BASE_URL", "").rstrip("/")
+        return f"{base}/f/{self.token}/"
+
+    @property
+    def is_usable(self) -> bool:
+        if self.is_revoked:
+            return False
+        if self.expires_at and self.expires_at < timezone.now():
+            return False
+        return True
+
+
+# ---------------------------------------------------------------- מענה משוב
+
+class ResponseStatus(models.TextChoices):
+    """תשובה 5.11 — טיוטה ← הוגש ← אושר ← נשלח."""
+
+    DRAFT = "draft", "טיוטה"
+    SUBMITTED = "submitted", "הוגש"
+    APPROVED = "approved", "אושר"
+    SENT = "sent", "נשלח ללקוח"
+
+
+MIN_NOTES_PER_TYPE = 2   # תשובה 5.8 — לפחות שני דגשים מכל סוג
+
+
+class FeedbackResponse(TimeStampedModel):
+    """משוב אחד, של מדריך אחד, על חניך אחד."""
+
+    assignment = models.ForeignKey(
+        FeedbackAssignment, verbose_name="שיבוץ", on_delete=models.CASCADE, related_name="responses"
+    )
+    enrollment = models.ForeignKey(
+        tm.Enrollment, verbose_name="חניך באימון", on_delete=models.CASCADE, related_name="feedback_responses"
+    )
+    status = models.CharField(
+        "סטטוס", max_length=20, choices=ResponseStatus.choices, default=ResponseStatus.DRAFT
+    )
+    exam_score = models.PositiveIntegerField(
+        "ציון מבחן עיוני", null=True, blank=True,
+        validators=[MaxValueValidator(100)],
+    )
+
+    submitted_at = models.DateTimeField("הוגש בתאריך", null=True, blank=True)
+    approved_at = models.DateTimeField("אושר בתאריך", null=True, blank=True)
+    approved_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        verbose_name="אושר על ידי",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="+",
+    )
+    sent_at = models.DateTimeField("נשלח ללקוח", null=True, blank=True)
+    reviewer_notes = models.TextField(
+        "הערות פנימיות", blank=True,
+        help_text="לא מופיע במסמך שיוצא ללקוח.",
+    )
+
+    class Meta:
+        verbose_name = "משוב"
+        verbose_name_plural = "משובים"
+        unique_together = [("assignment", "enrollment")]
+        ordering = ["enrollment__serial", "enrollment__trainee__full_name"]
+
+    def __str__(self) -> str:
+        return f"{self.enrollment.trainee.full_name} · {self.assignment.instructor.full_name}"
+
+    # -- נוחות --------------------------------------------------
+
+    @property
+    def trainee(self) -> tm.Trainee:
+        return self.enrollment.trainee
+
+    @property
+    def training(self) -> tm.Training:
+        return self.enrollment.training
+
+    @property
+    def instructor(self) -> tm.Instructor:
+        return self.assignment.instructor
+
+    @property
+    def is_editable_by_instructor(self) -> bool:
+        return self.status == ResponseStatus.DRAFT
+
+    @property
+    def average_score(self):
+        scores = [r.score for r in self.ratings.all() if r.score is not None]
+        if not scores:
+            return None
+        return round(sum(scores) / len(scores), 2)
+
+    def notes_of(self, note_type: str):
+        return self.notes.filter(note_type=note_type)
+
+    # -- ולידציה לפני הגשה ---------------------------------------
+
+    def missing_for_submit(self) -> list[str]:
+        """
+        תשובה 5.6 — הכל חובה. מחזיר רשימת מה שחסר, ריק אם אפשר להגיש.
+        """
+        problems = []
+        items = list(self.assignment.form.items.all())
+        ratings = {r.form_criterion_id: r for r in self.ratings.all()}
+
+        for item in items:
+            rating = ratings.get(item.id)
+            if rating is None or rating.score is None:
+                problems.append(f"חסר דירוג: {item.title_snapshot}")
+            elif not (rating.comment or "").strip():
+                problems.append(f"חסר פירוט מילולי: {item.title_snapshot}")
+
+        improve = self.notes.filter(note_type=NoteType.IMPROVE).exclude(text="").count()
+        maintain = self.notes.filter(note_type=NoteType.MAINTAIN).exclude(text="").count()
+        if improve < MIN_NOTES_PER_TYPE:
+            problems.append(f"נדרשים לפחות {MIN_NOTES_PER_TYPE} דגשים לשיפור (יש {improve})")
+        if maintain < MIN_NOTES_PER_TYPE:
+            problems.append(f"נדרשים לפחות {MIN_NOTES_PER_TYPE} דגשים לשימור (יש {maintain})")
+
+        if self.assignment.form.include_exam_score and self.exam_score is None:
+            problems.append("חסר ציון מבחן עיוני")
+
+        return problems
+
+    def submit(self):
+        problems = self.missing_for_submit()
+        if problems:
+            raise ValidationError(problems)
+        self.status = ResponseStatus.SUBMITTED
+        self.submitted_at = timezone.now()
+        self.save(update_fields=["status", "submitted_at", "updated_at"])
+
+    def approve(self, by=None):
+        self.status = ResponseStatus.APPROVED
+        self.approved_at = timezone.now()
+        self.approved_by = by
+        self.save(update_fields=["status", "approved_at", "approved_by", "updated_at"])
+
+
+class FeedbackRating(models.Model):
+    """שורה אחת בטבלת הקריטריונים: דירוג 1-5 + פירוט מילולי."""
+
+    response = models.ForeignKey(
+        FeedbackResponse, verbose_name="משוב", on_delete=models.CASCADE, related_name="ratings"
+    )
+    form_criterion = models.ForeignKey(
+        FeedbackFormCriterion, verbose_name="קריטריון", on_delete=models.CASCADE, related_name="ratings"
+    )
+    score = models.PositiveSmallIntegerField(
+        "דירוג",
+        null=True,
+        blank=True,
+        validators=[MinValueValidator(1), MaxValueValidator(5)],
+        help_text="1 = נמוך, 5 = גבוה (תשובה 5.4).",
+    )
+    comment = models.TextField("פירוט מילולי", blank=True)
+
+    class Meta:
+        verbose_name = "דירוג קריטריון"
+        verbose_name_plural = "דירוגי קריטריונים"
+        unique_together = [("response", "form_criterion")]
+        ordering = ["form_criterion__order"]
+
+    def __str__(self) -> str:
+        return f"{self.form_criterion.title_snapshot}: {self.score or '—'}"
+
+
+class NoteType(models.TextChoices):
+    IMPROVE = "improve", "דגש לשיפור"
+    MAINTAIN = "maintain", "דגש לשימור"
+
+
+class FeedbackNote(models.Model):
+    """תשובה 5.8 — לפחות שני דגשים מכל סוג, עם אפשרות ליותר."""
+
+    response = models.ForeignKey(
+        FeedbackResponse, verbose_name="משוב", on_delete=models.CASCADE, related_name="notes"
+    )
+    note_type = models.CharField("סוג", max_length=20, choices=NoteType.choices)
+    text = models.TextField("תוכן")
+    order = models.PositiveIntegerField("סדר", default=0)
+
+    class Meta:
+        verbose_name = "דגש"
+        verbose_name_plural = "דגשים"
+        ordering = ["note_type", "order", "id"]
+
+    def __str__(self) -> str:
+        return f"{self.get_note_type_display()}: {self.text[:60]}"
