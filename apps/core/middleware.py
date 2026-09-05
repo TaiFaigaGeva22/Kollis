@@ -5,6 +5,8 @@
 
 from contextvars import ContextVar
 
+from django.http import HttpResponse
+
 _current_user: ContextVar = ContextVar("kollis_current_user", default=None)
 _current_ip: ContextVar = ContextVar("kollis_current_ip", default=None)
 
@@ -37,3 +39,28 @@ class AuditActorMiddleware:
         finally:
             _current_user.reset(user_token)
             _current_ip.reset(ip_token)
+
+
+class NoIndexMiddleware:
+    """
+    מונע ממנועי חיפוש לאנדקס את המערכת.
+
+    המערכת יושבת על כתובת ציבורית (המדריכים חייבים להגיע אליה מהשטח),
+    אבל היא לא אמורה להופיע בשום תוצאת חיפוש. הכותרת הזאת מורה לגוגל
+    ולדומיו לא לאנדקס ולא לעקוב אחרי קישורים — בכל עמוד, בלי יוצא מן הכלל.
+    """
+
+    HEADER = "noindex, nofollow, noarchive, nosnippet, noimageindex"
+
+    def __init__(self, get_response):
+        self.get_response = get_response
+
+    def __call__(self, request):
+        response = self.get_response(request)
+        response["X-Robots-Tag"] = self.HEADER
+        return response
+
+
+def robots_txt(request):
+    """אוסר על כל סורק לגשת לכל כתובת במערכת."""
+    return HttpResponse("User-agent: *\nDisallow: /\n", content_type="text/plain")

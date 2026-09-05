@@ -153,6 +153,63 @@ class ProjectCompletenessTests(TestCase):
         self.assertEqual(project.missing_fields(), [])
 
 
+class VisibilityTests(TestCase):
+    """
+    הדרישה: המערכת נגישה רק למורשים, ולא מופיעה בשום מנוע חיפוש.
+    הכתובת ציבורית (המדריכים חייבים להגיע אליה מהשטח), אבל בלי חשבון
+    לא נחשף שום מידע.
+    """
+
+    def setUp(self):
+        self.staff = User.objects.create_superuser(
+            username="owner", password="a-long-test-password"
+        )
+        Client.objects.create(name="רכבת ישראל")
+
+    def test_robots_txt_blocks_every_crawler(self):
+        page = self.client.get("/robots.txt")
+
+        self.assertEqual(page.status_code, 200)
+        body = page.content.decode()
+        self.assertIn("User-agent: *", body)
+        self.assertIn("Disallow: /", body)
+
+    def test_noindex_header_is_present_everywhere(self):
+        for url in ["/robots.txt", "/admin/login/", "/"]:
+            with self.subTest(url=url):
+                header = self.client.get(url)["X-Robots-Tag"]
+                self.assertIn("noindex", header)
+                self.assertIn("nofollow", header)
+
+    def test_anonymous_visitor_reaches_only_a_login_screen(self):
+        page = self.client.get("/", follow=True)
+
+        self.assertEqual(page.status_code, 200)
+        body = page.content.decode()
+        # מסך ההתחברות, ולא שום נתון מהמערכת
+        self.assertNotIn("רכבת ישראל", body)
+        self.assertIn("csrfmiddlewaretoken", body)
+
+    def test_anonymous_visitor_cannot_list_any_records(self):
+        for url in [
+            "/admin/training/client/",
+            "/admin/training/instructor/",
+            "/admin/feedback/criterion/",
+            "/admin/feedback/feedbackresponse/",
+            "/admin/core/auditlog/",
+        ]:
+            with self.subTest(url=url):
+                page = self.client.get(url)
+                self.assertIn(page.status_code, (301, 302))
+                self.assertNotIn("רכבת ישראל", page.content.decode())
+
+    def test_there_is_no_self_service_signup(self):
+        """אין מסלול שבו אדם מבחוץ יוצר לעצמו חשבון."""
+        for url in ["/accounts/signup/", "/signup/", "/register/"]:
+            with self.subTest(url=url):
+                self.assertEqual(self.client.get(url).status_code, 404)
+
+
 class TrainingHistoryTests(TestCase):
     """תשובה 4.4 — חניך הוא ישות שנשמרת בין אימונים."""
 
