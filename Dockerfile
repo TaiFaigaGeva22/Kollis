@@ -21,7 +21,10 @@ COPY . .
 # שהשרת מצפה לו בזמן ריצה.
 RUN python manage.py collectstatic --noinput
 
-# הרצת מיגרציות לפני העלייה, ואז השרת.
+# בכל עלייה: מיגרציות, טעינת מאגר הקריטריונים, ויצירת המשתמש הראשון
+# אם הוגדרו לכך משתני סביבה. שלוש הפקודות בטוחות להרצה חוזרת ולא
+# דורסות מידע קיים. ואז השרת.
+#
 # עובד יחיד עם ארבעה חוטים — צריכת זיכרון נמוכה, ומספיק בהחלט
 # לחמישה משתמשים. Chromium נטען רק כשמפיקים PDF.
-CMD ["sh", "-c", "python manage.py migrate --noinput && exec gunicorn config.wsgi:application --bind 0.0.0.0:${PORT:-10000} --worker-class gthread --workers 1 --threads 4 --timeout 120 --access-logfile -"]
+CMD ["sh", "-c", "python manage.py migrate --noinput && python manage.py seed_kollis && python manage.py bootstrap_admin && exec gunicorn config.wsgi:application --bind 0.0.0.0:${PORT:-10000} --worker-class gthread --workers 1 --threads 4 --timeout 120 --access-logfile -"]

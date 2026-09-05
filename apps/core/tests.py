@@ -4,6 +4,9 @@
 הרצה:  python manage.py test
 """
 
+import os
+from unittest import mock
+
 from django.contrib.auth import get_user_model
 from django.test import TestCase
 
@@ -151,6 +154,68 @@ class ProjectCompletenessTests(TestCase):
         )
 
         self.assertEqual(project.missing_fields(), [])
+
+
+class BootstrapAdminTests(TestCase):
+    """
+    יצירת המשתמש הראשון ממשתני סביבה, לסביבה שאין בה גישה לטרמינל.
+    הפקודה רצה בכל העלאה, ולכן חייבת להיות בטוחה להרצה חוזרת.
+    """
+
+    def _run(self, **env):
+        from io import StringIO
+
+        from django.core.management import call_command
+        from django.test import override_settings
+
+        out = StringIO()
+        with mock.patch.dict(os.environ, env, clear=False):
+            call_command("bootstrap_admin", stdout=out)
+        return out.getvalue()
+
+    def test_creates_the_first_superuser(self):
+        self._run(
+            BOOTSTRAP_ADMIN_USERNAME="firstadmin",
+            BOOTSTRAP_ADMIN_PASSWORD="a-long-bootstrap-password",
+        )
+
+        user = User.objects.get(username="firstadmin")
+        self.assertTrue(user.is_superuser)
+        self.assertTrue(user.is_staff)
+        self.assertTrue(user.check_password("a-long-bootstrap-password"))
+
+    def test_does_nothing_without_environment_variables(self):
+        output = self._run(
+            BOOTSTRAP_ADMIN_USERNAME="", BOOTSTRAP_ADMIN_PASSWORD=""
+        )
+
+        self.assertEqual(User.objects.count(), 0)
+        self.assertIn("מדלג", output)
+
+    def test_never_overwrites_the_password_of_an_existing_user(self):
+        """שינוי סיסמה מתוך המערכת לא אמור להתבטל בהעלאה הבאה."""
+        User.objects.create_superuser(
+            username="firstadmin", password="the-password-she-chose-later"
+        )
+
+        self._run(
+            BOOTSTRAP_ADMIN_USERNAME="firstadmin",
+            BOOTSTRAP_ADMIN_PASSWORD="the-old-bootstrap-password",
+        )
+
+        user = User.objects.get(username="firstadmin")
+        self.assertTrue(user.check_password("the-password-she-chose-later"))
+        self.assertFalse(user.check_password("the-old-bootstrap-password"))
+
+    def test_running_twice_creates_only_one_user(self):
+        env = {
+            "BOOTSTRAP_ADMIN_USERNAME": "firstadmin",
+            "BOOTSTRAP_ADMIN_PASSWORD": "a-long-bootstrap-password",
+        }
+        self._run(**env)
+        self._run(**env)
+
+        self.assertEqual(User.objects.filter(username="firstadmin").count(), 1)
 
 
 class VisibilityTests(TestCase):
