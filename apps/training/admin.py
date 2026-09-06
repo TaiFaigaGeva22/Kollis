@@ -1,5 +1,6 @@
 from django.contrib import admin
-from django.utils.html import format_html
+
+from apps.core.admin_utils import AMBER, GREEN, tag
 
 from .models import (
     Client,
@@ -116,8 +117,8 @@ class ProjectAdmin(admin.ModelAdmin):
     def missing_display(self, obj):
         missing = obj.missing_fields()
         if not missing:
-            return format_html('<span style="color:#0E6B6E">מלא</span>')
-        return format_html('<span style="color:#9C6512">{}</span>', "، ".join(missing))
+            return tag("מלא", GREEN)
+        return tag("، ".join(missing), AMBER)
 
 
 @admin.register(Training)

@@ -254,6 +254,91 @@ class PdfGenerationTests(DocumentFixture):
         self.assertTrue(page.content.startswith(b"%PDF"))
 
 
+class AdminRenderingTests(DocumentFixture):
+    """
+    מסכי הניהול עם נתונים אמיתיים בתוכם.
+
+    בדיקת מסך ריק לא מספיקה: חלק מהתצוגות רצות רק כשיש רשומה עם תוכן,
+    ושם בדיוק התגלו שגיאות.
+    """
+
+    def test_change_pages_render_for_records_with_content(self):
+        pages = {
+            "משוב": f"/admin/feedback/feedbackresponse/{self.response.pk}/change/",
+            "סיכום": f"/admin/summaries/trainingsummary/{self.summary.pk}/change/",
+            "תבנית משוב": f"/admin/feedback/feedbackform/{self.form.pk}/change/",
+            "שיבוץ מילוי": f"/admin/feedback/feedbackassignment/"
+                            f"{self.response.assignment.pk}/change/",
+            "אימון": f"/admin/training/training/{self.training.pk}/change/",
+            "פרויקט": f"/admin/training/project/{self.training.project.pk}/change/",
+        }
+        for label, url in pages.items():
+            with self.subTest(page=label):
+                self.assertEqual(self.client.get(url).status_code, 200, url)
+
+    def test_changelists_render_with_records_present(self):
+        from django.contrib import admin
+
+        for model in admin.site._registry:
+            meta = model._meta
+            url = f"/admin/{meta.app_label}/{meta.model_name}/"
+            with self.subTest(model=meta.label):
+                self.assertEqual(self.client.get(url).status_code, 200, url)
+
+    def test_the_link_sent_to_the_instructor_appears_in_the_admin(self):
+        assignment = self.response.assignment
+        page = self.client.get(
+            f"/admin/feedback/feedbackassignment/{assignment.pk}/change/"
+        )
+
+        self.assertContains(page, assignment.token)
+
+
+class AdminEscapingTests(DocumentFixture):
+    """
+    טקסט שמדריך כותב מגיע דרך קישור ציבורי בלי חשבון. הוא חייב לעבור
+    בריחה לפני שהוא מוצג במסכי הניהול, אחרת אפשר להזריק דרכו קוד.
+    """
+
+    PAYLOAD = '<script>alert("xss")</script>'
+
+    def test_instructor_note_is_escaped_in_the_summary_screen(self):
+        note = self.response.notes.first()
+        note.text = self.PAYLOAD
+        note.save()
+
+        page = self.client.get(
+            f"/admin/summaries/trainingsummary/{self.summary.pk}/change/"
+        )
+
+        self.assertEqual(page.status_code, 200)
+        self.assertNotIn("<script>alert", page.content.decode())
+        self.assertContains(page, "&lt;script&gt;")
+
+    def test_criterion_title_is_escaped_in_the_averages_table(self):
+        self.item.title_snapshot = self.PAYLOAD
+        self.item.save()
+
+        page = self.client.get(
+            f"/admin/summaries/trainingsummary/{self.summary.pk}/change/"
+        )
+
+        self.assertEqual(page.status_code, 200)
+        self.assertNotIn("<script>alert", page.content.decode())
+
+    def test_missing_field_list_is_escaped(self):
+        self.item.title_snapshot = self.PAYLOAD
+        self.item.save()
+        self.response.ratings.update(score=None)
+
+        page = self.client.get(
+            f"/admin/feedback/feedbackresponse/{self.response.pk}/change/"
+        )
+
+        self.assertEqual(page.status_code, 200)
+        self.assertNotIn("<script>alert", page.content.decode())
+
+
 class FilenameTests(TestCase):
     """שמות הקבצים נגזרים משמות בעברית — הם חייבים לצאת תקינים."""
 

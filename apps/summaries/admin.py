@@ -1,6 +1,7 @@
 from django.contrib import admin
 from django.urls import reverse
-from django.utils.html import format_html
+
+from apps.core.admin_utils import annotated_list, links, simple_table
 
 from .models import TrainingSummary
 
@@ -41,12 +42,9 @@ class TrainingSummaryAdmin(admin.ModelAdmin):
     def document_links(self, obj):
         if not obj.pk:
             return "—"
-        return format_html(
-            '<a href="{}" target="_blank">תצוגה מקדימה</a>'
-            ' &nbsp;·&nbsp; '
-            '<a href="{}">הורדת PDF</a>',
-            reverse("docs:summary", args=[obj.pk]),
-            reverse("docs:summary_pdf", args=[obj.pk]),
+        return links(
+            ("תצוגה מקדימה", reverse("docs:summary", args=[obj.pk])),
+            ("הורדת PDF", reverse("docs:summary_pdf", args=[obj.pk])),
         )
 
     @admin.display(description="ממוצע קבוצתי לכל קריטריון")
@@ -56,22 +54,17 @@ class TrainingSummaryAdmin(admin.ModelAdmin):
         rows = obj.criteria_averages()
         if not rows:
             return "אין עדיין משובים מאושרים לאימון הזה."
-        cells = "".join(
-            f"<tr><td style='padding:2px 10px'>{r['title']}</td>"
-            f"<td style='padding:2px 10px'><b>{r['average']}</b></td>"
-            f"<td style='padding:2px 10px;color:#777'>{r['count']} דירוגים</td></tr>"
-            for r in rows
+        return simple_table(
+            ("קריטריון", "ממוצע", "דירוגים"),
+            [(row["title"], row["average"], row["count"]) for row in rows],
         )
-        return format_html("<table>{}</table>", format_html(cells))
 
     def _notes_table(self, rows, empty):
         if not rows:
             return empty
-        cells = "".join(
-            f"<li>{r['text']} <span style='color:#777'>({r['trainee']} · {r['instructor']})</span></li>"
-            for r in rows
+        return annotated_list(
+            (row["text"], f"{row['trainee']} · {row['instructor']}") for row in rows
         )
-        return format_html("<ul style='margin:0'>{}</ul>", format_html(cells))
 
     @admin.display(description="דגשי שיפור שכתבו המדריכים במשובים")
     def improve_helper(self, obj):

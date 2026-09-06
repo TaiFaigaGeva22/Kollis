@@ -1,6 +1,7 @@
 from django.contrib import admin
 from django.urls import reverse
-from django.utils.html import format_html
+
+from apps.core.admin_utils import AMBER, GREEN, GREY, RED, bullet_list, copyable_link, links, tag
 
 from .models import (
     Criterion,
@@ -10,6 +11,7 @@ from .models import (
     FeedbackNote,
     FeedbackRating,
     FeedbackResponse,
+    ResponseStatus,
 )
 
 
@@ -51,18 +53,42 @@ class FeedbackFormCriterionInline(admin.TabularInline):
     ordering = ("order",)
 
 
+def assignment_progress(assignment):
+    """כמה משובים כבר הוגשו מתוך כמה חניכים."""
+    total = assignment.form.training.enrollments.count()
+    if not total:
+        return tag("אין חניכים באימון", AMBER)
+
+    done = assignment.responses.exclude(status=ResponseStatus.DRAFT).count()
+    started = assignment.responses.count()
+
+    if done == total:
+        return tag(f"הוגש · {done}/{total}", GREEN, bold=True)
+    if assignment.opened_at is None:
+        return tag("טרם נפתח", GREY)
+    return tag(f"בתהליך · {started}/{total} התחיל, {done} הוגש", AMBER)
+
+
 class FeedbackAssignmentInline(admin.TabularInline):
     model = FeedbackAssignment
     extra = 0
     autocomplete_fields = ("instructor",)
-    readonly_fields = ("link_display", "opened_at")
-    fields = ("instructor", "sent_at", "opened_at", "is_revoked", "link_display")
+    readonly_fields = ("link_display", "progress_display", "opened_at")
+    fields = ("instructor", "link_display", "progress_display", "sent_at", "opened_at", "is_revoked")
 
-    @admin.display(description="קישור אישי")
+    @admin.display(description="הקישור לשליחה למדריך")
     def link_display(self, obj):
         if not obj.pk:
+            return tag("הקישור ייווצר אחרי שמירה", GREY)
+        if not obj.is_usable:
+            return tag("הקישור אינו בתוקף", RED)
+        return copyable_link(obj.url)
+
+    @admin.display(description="מצב המילוי")
+    def progress_display(self, obj):
+        if not obj.pk:
             return "—"
-        return format_html('<a href="{}" target="_blank">פתיחת הטופס</a>', obj.url)
+        return assignment_progress(obj)
 
 
 @admin.register(FeedbackForm)
@@ -136,12 +162,9 @@ class FeedbackResponseAdmin(admin.ModelAdmin):
     def document_links(self, obj):
         if not obj.pk:
             return "—"
-        return format_html(
-            '<a href="{}" target="_blank">תצוגה מקדימה</a>'
-            ' &nbsp;·&nbsp; '
-            '<a href="{}">הורדת PDF</a>',
-            reverse("docs:feedback", args=[obj.pk]),
-            reverse("docs:feedback_pdf", args=[obj.pk]),
+        return links(
+            ("תצוגה מקדימה", reverse("docs:feedback", args=[obj.pk])),
+            ("הורדת PDF", reverse("docs:feedback_pdf", args=[obj.pk])),
         )
 
     @admin.display(description="חניך")
@@ -167,9 +190,8 @@ class FeedbackResponseAdmin(admin.ModelAdmin):
             return "—"
         problems = obj.missing_for_submit()
         if not problems:
-            return format_html('<span style="color:#0E6B6E">הכל מלא</span>')
-        items = "".join(f"<li>{p}</li>" for p in problems)
-        return format_html('<ul style="color:#9C6512;margin:0">{}</ul>', format_html(items))
+            return tag("הכל מלא", GREEN)
+        return bullet_list(problems, AMBER)
 
     @admin.action(description="אישור המשובים שנבחרו")
     def approve_selected(self, request, queryset):
@@ -182,14 +204,37 @@ class FeedbackResponseAdmin(admin.ModelAdmin):
 
 @admin.register(FeedbackAssignment)
 class FeedbackAssignmentAdmin(admin.ModelAdmin):
-    list_display = ("instructor", "form", "sent_at", "opened_at", "is_revoked", "link_display")
+    """
+    מסך המעקב אחרי הקישורים שנשלחו: מי קיבל, מי פתח, מי כבר הגיש.
+    """
+
+    list_display = (
+        "instructor", "form", "progress_display", "sent_at", "opened_at", "is_revoked",
+    )
     list_filter = ("is_revoked", "form__training")
     search_fields = ("instructor__full_name", "form__title")
     autocomplete_fields = ("instructor", "form")
-    readonly_fields = ("token", "link_display", "opened_at")
+    readonly_fields = ("token", "link_display", "progress_display", "opened_at")
 
-    @admin.display(description="קישור אישי")
+    fieldsets = (
+        (None, {"fields": ("form", "instructor")}),
+        ("הקישור", {
+            "fields": ("link_display",),
+            "description": "זה מה ששולחים למדריך. אין צורך בחשבון ובסיסמה.",
+        }),
+        ("מעקב", {"fields": ("progress_display", "sent_at", "opened_at", "is_revoked")}),
+    )
+
+    @admin.display(description="הקישור לשליחה למדריך")
     def link_display(self, obj):
         if not obj.pk:
             return "—"
-        return format_html('<a href="{}" target="_blank">{}</a>', obj.url, obj.url)
+        if not obj.is_usable:
+            return format_html('<span style="color:#A63A2A">הקישור אינו בתוקף</span>')
+        return copyable_link(obj.url)
+
+    @admin.display(description="מצב המילוי")
+    def progress_display(self, obj):
+        if not obj.pk:
+            return "—"
+        return assignment_progress(obj)
