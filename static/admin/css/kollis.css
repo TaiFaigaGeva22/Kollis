@@ -1,0 +1,244 @@
+/* ==========================================================================
+   מיתוג מסכי הניהול של קוליס.
+
+   הצבעים נלקחו מהאתר kollis.co.il:
+     #122118  ירוק כהה ראשי
+     #A4C69D  ירוק בהיר להדגשה
+     #F5F5F5  רקע בהיר
+     #EFE8E1  קרם
+     #69727D  אפור לטקסט משני
+
+   הקובץ עובד דרך משתני ה-CSS של ממשק הניהול, כך שהוא צובע את כל
+   המסכים בלי לשכתב אותם.
+   ========================================================================== */
+
+:root,
+html[data-theme="light"] {
+    --kollis-green: #122118;
+    --kollis-green-soft: #1E3527;
+    --kollis-sage: #A4C69D;
+    --kollis-sage-dim: #8FB587;
+    --kollis-cream: #EFE8E1;
+    --kollis-ground: #F5F5F5;
+    --kollis-muted: #69727D;
+
+    --primary: var(--kollis-green);
+    --secondary: var(--kollis-green);
+    --accent: var(--kollis-sage);
+    --primary-fg: #ffffff;
+
+    --body-fg: #1a231d;
+    --body-bg: var(--kollis-ground);
+    --body-quiet-color: var(--kollis-muted);
+    --body-loud-color: var(--kollis-green);
+
+    --header-color: #ffffff;
+    --header-branding-color: var(--kollis-sage);
+    --header-bg: var(--kollis-green);
+    --header-link-color: #ffffff;
+
+    --breadcrumbs-fg: var(--kollis-cream);
+    --breadcrumbs-link-fg: #ffffff;
+    --breadcrumbs-bg: var(--kollis-green-soft);
+
+    --link-fg: #235c3d;
+    --link-hover-color: var(--kollis-green);
+    --link-selected-fg: var(--kollis-green);
+
+    --hairline-color: #dfe3df;
+    --border-color: #d3d9d3;
+
+    --button-bg: var(--kollis-green);
+    --button-fg: #ffffff;
+    --button-hover-bg: var(--kollis-green-soft);
+    --default-button-bg: var(--kollis-green-soft);
+    --default-button-hover-bg: var(--kollis-green);
+    --close-button-bg: var(--kollis-muted);
+    --close-button-hover-bg: #55606c;
+
+    --object-tools-bg: var(--kollis-green-soft);
+    --object-tools-fg: #ffffff;
+    --object-tools-hover-bg: var(--kollis-green);
+
+    --selected-row: #eef4ec;
+    --selected-bg: #e6efe4;
+
+    --message-success-bg: #e6efe4;
+    --message-warning-bg: #f8f0dc;
+    --message-error-bg: #f8e7e3;
+}
+
+/* ---------- טיפוגרפיה ועברית ---------- */
+
+body,
+input, select, textarea, button,
+.button, input[type=submit], input[type=button] {
+    font-family: "Assistant", "Segoe UI", system-ui, -apple-system, sans-serif;
+}
+
+#header {
+    padding: 12px 28px;
+}
+
+#site-name a:link,
+#site-name a:visited {
+    color: #ffffff;
+    font-weight: 700;
+    letter-spacing: .01em;
+}
+
+/* קו הדגשה דק בירוק הבהיר, כמו באתר */
+#header::after {
+    content: "";
+    display: block;
+    height: 2px;
+    background: var(--kollis-sage);
+    margin: 12px -28px -12px;
+}
+
+.module h2,
+.module caption,
+.inline-group h2 {
+    background: var(--kollis-green);
+    color: #ffffff;
+    font-weight: 600;
+    letter-spacing: .01em;
+}
+
+/* ---------- תפריט צד מתקפל ---------- */
+
+#nav-sidebar .module caption {
+    cursor: pointer;
+    user-select: none;
+    position: relative;
+    padding-inline-end: 30px;
+}
+
+#nav-sidebar .module caption a.section {
+    pointer-events: none;   /* הכותרת מקפלת, לא מנווטת */
+}
+
+#nav-sidebar .module caption::after {
+    content: "";
+    position: absolute;
+    inset-inline-end: 12px;
+    top: 50%;
+    width: 7px;
+    height: 7px;
+    margin-top: -5px;
+    border-inline-end: 2px solid var(--kollis-sage);
+    border-block-end: 2px solid var(--kollis-sage);
+    transform: rotate(45deg);
+    transition: transform .15s ease;
+}
+
+#nav-sidebar .module.kollis-collapsed caption::after {
+    transform: rotate(-45deg);
+    margin-top: -2px;
+}
+
+#nav-sidebar .module.kollis-collapsed tbody {
+    display: none;
+}
+
+#nav-sidebar .module {
+    margin-bottom: 6px;
+}
+
+#nav-sidebar tr.current-model th {
+    background: var(--selected-bg);
+}
+
+#nav-sidebar .module th a,
+#nav-sidebar .module td a {
+    padding-block: 7px;
+}
+
+/* ---------- טבלאות ורשימות ---------- */
+
+#changelist table thead th {
+    background: var(--kollis-cream);
+    color: var(--kollis-green);
+}
+
+.paginator {
+    background: transparent;
+    border-top: 1px solid var(--hairline-color);
+}
+
+/* ---------- טפסים ---------- */
+
+fieldset.module {
+    border-radius: 8px;
+    overflow: hidden;
+    border: 1px solid var(--hairline-color);
+}
+
+.help, .form-row .help {
+    color: var(--kollis-muted);
+}
+
+input[type=text], input[type=password], input[type=email],
+input[type=url], input[type=number], textarea, select {
+    border-radius: 6px;
+    border-color: var(--border-color);
+}
+
+input[type=text]:focus, input[type=email]:focus,
+input[type=number]:focus, textarea:focus, select:focus {
+    border-color: var(--kollis-green-soft);
+    outline: 2px solid rgba(164, 198, 157, .45);
+    outline-offset: 0;
+}
+
+.button, input[type=submit], input[type=button], .submit-row input {
+    border-radius: 6px;
+    font-weight: 600;
+}
+
+.submit-row {
+    background: var(--kollis-cream);
+    border-radius: 8px;
+}
+
+/* ---------- מסך ההתחברות ---------- */
+
+body.login #header {
+    background: var(--kollis-green);
+}
+
+body.login #container {
+    border-radius: 10px;
+    overflow: hidden;
+    box-shadow: 0 10px 40px -20px rgba(18, 33, 24, .5);
+}
+
+/* ---------- מצב כהה ---------- */
+
+@media (prefers-color-scheme: dark) {
+    html[data-theme="auto"] {
+        --body-bg: #10160f;
+        --body-fg: #e6ece6;
+        --header-bg: #0c130e;
+        --breadcrumbs-bg: #16211a;
+        --link-fg: var(--kollis-sage);
+        --link-hover-color: #c2dcbc;
+        --selected-row: #1b2a1f;
+        --selected-bg: #1b2a1f;
+        --hairline-color: #26302a;
+        --border-color: #2f3b33;
+    }
+}
+
+html[data-theme="dark"] {
+    --body-bg: #10160f;
+    --body-fg: #e6ece6;
+    --header-bg: #0c130e;
+    --breadcrumbs-bg: #16211a;
+    --link-fg: var(--kollis-sage);
+    --link-hover-color: #c2dcbc;
+    --selected-row: #1b2a1f;
+    --selected-bg: #1b2a1f;
+    --hairline-color: #26302a;
+    --border-color: #2f3b33;
+}

@@ -26,8 +26,17 @@
 {% endif %}
 
 <div class="card">
-  <h3>חניכים למילוי</h3>
-  <p class="hint">לחיצה על שם פותחת את המשוב שלו.</p>
+  <h3>
+    חניכים למילוי
+    {% if expected %}<span class="counter">{{ rows|length }} / {{ expected }}</span>{% endif %}
+  </h3>
+  <p class="hint">
+    {% if empty_slots %}
+      לחיצה על משבצת ריקה פותחת משוב חדש — מזינים את שם החניך וממלאים.
+    {% else %}
+      לחיצה על שם פותחת את המשוב שלו.
+    {% endif %}
+  </p>
 
   {% for row in rows %}
     <div class="trainee-row">
@@ -50,31 +59,26 @@
       {% endif %}
     </div>
   {% empty %}
-    <p class="hint">
-      {% if can_add_trainees %}
-        עדיין אין חניכים ברשימה. אפשר להוסיף אותם למטה.
-      {% else %}
-        עדיין לא הוזנה רשימת חניכים לאימון הזה. פנה למרכז התפעול.
-      {% endif %}
-    </p>
+    {% if not can_add_trainees %}
+      <p class="hint">עדיין לא הוזנה רשימת חניכים לאימון הזה. פנה למרכז התפעול.</p>
+    {% endif %}
+  {% endfor %}
+
+  {% for slot in empty_slots %}
+    <a class="trainee-row slot" href="{% url 'feedback:new_trainee' assignment.token %}">
+      <span class="name">
+        חניך {{ slot }}
+        <span class="org">להזנת שם ומילוי משוב</span>
+      </span>
+      <span class="state state-not_started">ריק</span>
+    </a>
   {% endfor %}
 </div>
 
-{% if can_add_trainees %}
-<div class="card">
-  <h3>הוספת חניך</h3>
-  <p class="hint">אם חניך לא מופיע ברשימה — אפשר להזין אותו כאן.</p>
-  <form method="post" action="{% url 'feedback:add_trainee' assignment.token %}">
-    {% csrf_token %}
-    <label class="field" for="full_name">שם מלא <span class="required">*</span></label>
-    <input type="text" id="full_name" name="full_name" required autocomplete="off"
-           placeholder="שם פרטי ושם משפחה">
-    <label class="field" for="organization">יחידה / ארגון</label>
-    <input type="text" id="organization" name="organization" autocomplete="off"
-           placeholder="לא חובה">
-    <button type="submit" class="btn btn-block" style="margin-top:12px">הוספה לרשימה</button>
-  </form>
-</div>
+{% if can_add_trainees and not empty_slots %}
+  <p class="hint" style="text-align:center;margin-bottom:14px">
+    <a href="{% url 'feedback:new_trainee' assignment.token %}">+ הוספת חניך נוסף</a>
+  </p>
 {% endif %}
 
 <footer>המשוב נשמר תוך כדי. אפשר לעצור ולחזור מאותו קישור.</footer>

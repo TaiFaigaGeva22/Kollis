@@ -8,11 +8,13 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Assistant:wght@400;500;600;700&display=swap">
 <style>
+/* צבעי המותג, נלקחו מהאתר kollis.co.il */
 :root{
-  --green:#12452F; --green-2:#1B5C3F; --green-soft:#E4EFE9; --green-ink:#0C3222;
-  --ground:#F4F6F4; --surface:#FFFFFF; --surface-2:#F8FAF8;
-  --ink:#16211C; --ink-2:#4C5C55; --ink-3:#7F8F88;
-  --line:#DCE4DF; --line-2:#EBF0EC;
+  --green:#122118; --green-2:#1E3527; --green-soft:#E6EFE4; --green-ink:#0F2B1B;
+  --sage:#A4C69D; --cream:#EFE8E1;
+  --ground:#F5F5F5; --surface:#FFFFFF; --surface-2:#FAFAFA;
+  --ink:#1A231D; --ink-2:#4A544D; --ink-3:#69727D;
+  --line:#DEE2DE; --line-2:#ECEFEC;
   --amber:#9A6410; --amber-soft:#F7EEDC;
   --alert:#A63A2A; --alert-soft:#F8E7E3;
   --radius:12px;
@@ -30,9 +32,10 @@ a{color:var(--green-2)}
 .topbar{
   background:var(--green); color:#fff; padding:14px 18px;
   position:sticky; top:0; z-index:20;
+  border-bottom:2px solid var(--sage);
 }
 .topbar .brand{font-weight:700; font-size:15px; letter-spacing:.02em}
-.topbar .sub{font-size:13px; opacity:.82; margin-top:2px}
+.topbar .sub{font-size:13px; color:var(--sage); margin-top:2px}
 
 .wrap{max-width:720px; margin:0 auto; padding:16px 16px 120px}
 
@@ -82,6 +85,13 @@ a{color:var(--green-2)}
   border-radius:8px; width:34px; height:34px; font-size:14px; cursor:pointer; flex:none;
 }
 .row-remove:hover{border-color:var(--alert); color:var(--alert)}
+.trainee-row.slot{text-decoration:none}
+.trainee-row.slot .name{color:var(--ink-3); font-weight:600}
+.counter{
+  float:left; font-size:13px; font-weight:600; color:var(--ink-3);
+  background:var(--surface-2); border:1px solid var(--line);
+  border-radius:99px; padding:2px 10px;
+}
 .state{font-size:12.5px; font-weight:700; padding:4px 10px; border-radius:99px; white-space:nowrap}
 .state-not_started{background:var(--surface-2); color:var(--ink-3); border:1px solid var(--line)}
 .state-draft{background:var(--amber-soft); color:var(--amber)}

@@ -151,9 +151,10 @@ class FeedbackFormAdmin(admin.ModelAdmin):
         (None, {"fields": ("training", "title", "status")}),
         ("תוכן הטופס", {"fields": ("vehicle_type", "include_exam_score", "notes_to_instructor")}),
         ("רשימת החניכים", {
-            "fields": ("instructor_adds_trainees",),
-            "description": "אם רשימת החניכים לא מוכנה מראש — אפשר לתת למדריך "
-                           "להזין אותה בעצמו מתוך הקישור.",
+            "fields": ("instructor_adds_trainees", "expected_trainee_count"),
+            "description": "אם אין רשימת חניכים לפני השליחה — לסמן שהמדריך מזין "
+                           "את השמות, ולציין כמה משובים הוא אמור למלא. הוא יראה "
+                           "משבצות ריקות לפי המספר הזה.",
         }),
     )
 

@@ -111,11 +111,20 @@ class FeedbackForm(TimeStampedModel):
 
     # תשובה 4.1 — רשימת החניכים מגיעה לפעמים רק בבוקר האימון.
     instructor_adds_trainees = models.BooleanField(
-        "המדריך רשאי להוסיף חניכים",
+        "המדריך מזין את שמות החניכים",
         default=False,
-        help_text="כשמסומן, המדריך יכול להזין שמות חניכים בעצמו מתוך הקישור. "
-                  "שימושי כשאין רשימה מראש. חניך ששמו והיחידה שלו כבר קיימים "
-                  "במערכת ישויך לרשומה הקיימת, כדי לא לשבור את ההיסטוריה שלו.",
+        help_text="כשמסומן, לא צריך רשימת חניכים לפני השליחה. המדריך מזין את "
+                  "השם בראש כל משוב. חניך ששמו והיחידה שלו כבר קיימים במערכת "
+                  "ישויך לרשומה הקיימת, כדי לא לשבור את ההיסטוריה שלו.",
+    )
+
+    expected_trainee_count = models.PositiveIntegerField(
+        "מספר חניכים למילוי",
+        null=True,
+        blank=True,
+        help_text="כמה משובים המדריך אמור למלא. הוא יראה את המספר הזה כמשבצות "
+                  "ריקות ויידע כמה נשאר. אפשר להשאיר ריק, ואז הוא פשוט מוסיף "
+                  "כמה שצריך.",
     )
 
     class Meta:
@@ -125,6 +134,11 @@ class FeedbackForm(TimeStampedModel):
 
     def __str__(self) -> str:
         return f"{self.title} · {self.training.name}"
+
+    @property
+    def slots_expected(self) -> int:
+        """כמה משבצות מילוי מוצגות למדריך."""
+        return self.expected_trainee_count or 0
 
     @property
     def effective_vehicle_type(self) -> str:

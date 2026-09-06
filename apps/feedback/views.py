@@ -52,9 +52,9 @@ def _get_or_create_response(assignment, enrollment) -> FeedbackResponse:
 
 # ---------------------------------------------------------------- מסכים
 
-def add_trainee(request, token):
+def new_trainee(request, token):
     """
-    הזנת חניך על ידי המדריך מתוך הקישור.
+    משבצת מילוי ריקה: המדריך מזין את שם החניך, ומשם ממשיך למשוב עצמו.
 
     פתוח רק כשהתבנית מסומנת לכך. חניך ששמו והיחידה שלו כבר קיימים
     משויך לרשומה הקיימת — אחרת כל אימון היה יוצר כפילות, וההיסטוריה
@@ -64,15 +64,26 @@ def add_trainee(request, token):
     form = assignment.form
     training = form.training
 
-    if not form.instructor_adds_trainees or request.method != "POST":
+    if not form.instructor_adds_trainees:
         return redirect("feedback:overview", token=token)
+
+    if request.method != "POST":
+        done = training.enrollments.count()
+        return render(request, "feedback/new_trainee.html", {
+            "assignment": assignment,
+            "form": form,
+            "training": training,
+            "client": training.project.client,
+            "slot_number": done + 1,
+            "expected": form.slots_expected,
+        })
 
     full_name = " ".join(request.POST.get("full_name", "").split())
     organization = " ".join(request.POST.get("organization", "").split())
 
     if not full_name:
         messages.error(request, "צריך להזין שם מלא.")
-        return redirect("feedback:overview", token=token)
+        return redirect("feedback:new_trainee", token=token)
 
     trainee = Trainee.objects.filter(
         full_name__iexact=full_name, organization__iexact=organization
@@ -82,14 +93,15 @@ def add_trainee(request, token):
             full_name=full_name, organization=organization, country=training.project.country
         )
 
-    if Enrollment.objects.filter(training=training, trainee=trainee).exists():
+    existing = Enrollment.objects.filter(training=training, trainee=trainee).first()
+    if existing is not None:
         messages.error(request, f"{full_name} כבר ברשימה.")
-        return redirect("feedback:overview", token=token)
+        return redirect("feedback:fill", token=token, enrollment_id=existing.id)
 
     next_serial = (
         training.enrollments.aggregate(models.Max("serial"))["serial__max"] or 0
     ) + 1
-    Enrollment.objects.create(
+    enrollment = Enrollment.objects.create(
         training=training, trainee=trainee, serial=next_serial, added_via_link=True
     )
 
@@ -100,8 +112,8 @@ def add_trainee(request, token):
         note=f"נוסף לאימון «{training.name}» על ידי המדריך "
              f"{assignment.instructor.full_name} דרך קישור המשוב",
     )
-    messages.success(request, f"{full_name} נוסף לרשימה.")
-    return redirect("feedback:overview", token=token)
+    # ישר למילוי המשוב עליו — זו הפעולה שהמדריך התכוון אליה
+    return redirect("feedback:fill", token=token, enrollment_id=enrollment.id)
 
 
 def remove_trainee(request, token, enrollment_id):
@@ -166,6 +178,13 @@ def overview(request, token):
 
     all_ready = bool(rows) and all(r["state"] in ("ready", "submitted") for r in rows)
     already_submitted = bool(rows) and all(r["state"] == "submitted" for r in rows)
+    can_add_trainees = form.instructor_adds_trainees and not already_submitted
+
+    # משבצות ריקות: כמה משובים המדריך עוד אמור למלא כדי להגיע למספר שנקבע.
+    empty_slots = []
+    if can_add_trainees:
+        missing = form.slots_expected - len(rows)
+        empty_slots = list(range(len(rows) + 1, len(rows) + 1 + max(0, missing)))
 
     return render(request, "feedback/overview.html", {
         "assignment": assignment,
@@ -173,9 +192,11 @@ def overview(request, token):
         "training": training,
         "client": training.project.client,
         "rows": rows,
-        "all_ready": all_ready,
+        "all_ready": all_ready and not empty_slots,
         "already_submitted": already_submitted,
-        "can_add_trainees": form.instructor_adds_trainees and not already_submitted,
+        "can_add_trainees": can_add_trainees,
+        "empty_slots": empty_slots,
+        "expected": form.slots_expected,
     })
 
 

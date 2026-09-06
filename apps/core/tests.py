@@ -28,6 +28,21 @@ class AdminScreensTests(TestCase):
     def test_admin_index_loads(self):
         self.assertEqual(self.client.get("/admin/").status_code, 200)
 
+    def test_branding_and_collapsible_sidebar_are_loaded(self):
+        page = self.client.get("/admin/")
+
+        body = page.content.decode()
+        self.assertIn("admin/css/kollis.css", body)
+        self.assertIn("admin/js/kollis-sidebar.js", body)
+        self.assertIn("מערכת קוליס", body)
+
+    def test_the_login_screen_is_branded_too(self):
+        self.client.logout()
+
+        body = self.client.get("/admin/login/").content.decode()
+
+        self.assertIn("admin/css/kollis.css", body)
+
     def test_every_registered_changelist_loads(self):
         from django.contrib import admin
 

@@ -1,0 +1,31 @@
+{% extends "admin/base.html" %}
+{% load static %}
+
+{% comment %}
+מיתוג מסכי הניהול: צבעי kollis.co.il, ותפריט צד מתקפל במקום רשימה ארוכה.
+{% endcomment %}
+
+{% block title %}{% if subtitle %}{{ subtitle }} · {% endif %}{{ title }} · מערכת קוליס{% endblock %}
+
+{% block extrastyle %}
+  {{ block.super }}
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet"
+        href="https://fonts.googleapis.com/css2?family=Assistant:wght@400;500;600;700&display=swap">
+  <link rel="stylesheet" href="{% static 'admin/css/kollis.css' %}">
+{% endblock %}
+
+{% block extrahead %}
+  {{ block.super }}
+  <script src="{% static 'admin/js/kollis-sidebar.js' %}" defer></script>
+{% endblock %}
+
+{% block branding %}
+  <h1 id="site-name">
+    <a href="{% url 'admin:index' %}">Kollis · מערכת קוליס</a>
+  </h1>
+  {% if user.is_anonymous %}{% include "admin/color_theme_toggle.html" %}{% endif %}
+{% endblock %}
+
+{% block nav-global %}{% endblock %}

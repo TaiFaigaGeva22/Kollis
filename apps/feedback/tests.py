@@ -288,39 +288,33 @@ class InstructorAddsTraineesTests(FeedbackFlowTests):
         self.form.instructor_adds_trainees = True
         self.form.save()
 
-    def test_the_add_form_is_hidden_unless_enabled(self):
+    def test_the_name_screen_is_closed_unless_enabled(self):
         self.form.instructor_adds_trainees = False
         self.form.save()
 
-        body = self.client.get(f"/f/{self.token}/").content.decode()
+        page = self.client.get(f"/f/{self.token}/new/")
 
-        self.assertNotIn("הוספת חניך", body)
+        self.assertEqual(page.status_code, 302)
 
-    def test_the_add_form_appears_when_enabled(self):
-        body = self.client.get(f"/f/{self.token}/").content.decode()
+    def test_the_name_screen_opens_when_enabled(self):
+        page = self.client.get(f"/f/{self.token}/new/")
 
-        self.assertIn("הוספת חניך", body)
+        self.assertEqual(page.status_code, 200)
+        self.assertIn("שם מלא של החניך", page.content.decode())
 
-    def test_instructor_adds_a_trainee(self):
+    def test_instructor_enters_a_name_and_lands_on_the_feedback_form(self):
         before = self.training.enrollments.count()
 
-        self.client.post(f"/f/{self.token}/add/", {
+        result = self.client.post(f"/f/{self.token}/new/", {
             "full_name": "דני לוי", "organization": "רשות העתיקות",
         })
 
         self.assertEqual(self.training.enrollments.count(), before + 1)
         enrollment = self.training.enrollments.get(trainee__full_name="דני לוי")
         self.assertTrue(enrollment.added_via_link)
-        self.assertEqual(enrollment.trainee.organization, "רשות העתיקות")
-
-    def test_added_trainee_can_be_given_feedback(self):
-        self.client.post(f"/f/{self.token}/add/", {"full_name": "דני לוי"})
-        enrollment = self.training.enrollments.get(trainee__full_name="דני לוי")
-
-        page = self.client.get(f"/f/{self.token}/t/{enrollment.id}/")
-
-        self.assertEqual(page.status_code, 200)
-        self.assertIn("דני לוי", page.content.decode())
+        self.assertRedirects(
+            result, f"/f/{self.token}/t/{enrollment.id}/"
+        )
 
     def test_an_existing_trainee_is_reused_so_history_survives(self):
         """
@@ -331,7 +325,7 @@ class InstructorAddsTraineesTests(FeedbackFlowTests):
             full_name="חוזר שוב", organization="רכבת ישראל"
         )
 
-        self.client.post(f"/f/{self.token}/add/", {
+        self.client.post(f"/f/{self.token}/new/", {
             "full_name": "חוזר שוב", "organization": "רכבת ישראל",
         })
 
@@ -341,24 +335,24 @@ class InstructorAddsTraineesTests(FeedbackFlowTests):
     def test_matching_ignores_case_and_extra_spaces(self):
         Trainee.objects.create(full_name="דנה כהן", organization="תע״ש")
 
-        self.client.post(f"/f/{self.token}/add/", {
+        self.client.post(f"/f/{self.token}/new/", {
             "full_name": "  דנה   כהן  ", "organization": "תע״ש",
         })
 
         self.assertEqual(Trainee.objects.filter(full_name="דנה כהן").count(), 1)
 
     def test_the_same_trainee_cannot_be_added_twice(self):
-        self.client.post(f"/f/{self.token}/add/", {"full_name": "דני לוי"})
+        self.client.post(f"/f/{self.token}/new/", {"full_name": "דני לוי"})
         before = self.training.enrollments.count()
 
-        self.client.post(f"/f/{self.token}/add/", {"full_name": "דני לוי"})
+        self.client.post(f"/f/{self.token}/new/", {"full_name": "דני לוי"})
 
         self.assertEqual(self.training.enrollments.count(), before)
 
     def test_a_blank_name_is_rejected(self):
         before = self.training.enrollments.count()
 
-        self.client.post(f"/f/{self.token}/add/", {"full_name": "   "})
+        self.client.post(f"/f/{self.token}/new/", {"full_name": "   "})
 
         self.assertEqual(self.training.enrollments.count(), before)
 
@@ -367,14 +361,14 @@ class InstructorAddsTraineesTests(FeedbackFlowTests):
         self.form.save()
         before = self.training.enrollments.count()
 
-        self.client.post(f"/f/{self.token}/add/", {"full_name": "לא אמור להיכנס"})
+        self.client.post(f"/f/{self.token}/new/", {"full_name": "לא אמור להיכנס"})
 
         self.assertEqual(self.training.enrollments.count(), before)
 
     # -- הסרה ----------------------------------------------------
 
     def test_instructor_can_remove_a_trainee_they_added(self):
-        self.client.post(f"/f/{self.token}/add/", {"full_name": "טעות בהקלדה"})
+        self.client.post(f"/f/{self.token}/new/", {"full_name": "טעות בהקלדה"})
         enrollment = self.training.enrollments.get(trainee__full_name="טעות בהקלדה")
 
         self.client.post(f"/f/{self.token}/t/{enrollment.id}/remove/")
@@ -391,7 +385,7 @@ class InstructorAddsTraineesTests(FeedbackFlowTests):
         self.assertTrue(self.training.enrollments.filter(pk=enrollment.pk).exists())
 
     def test_a_trainee_with_submitted_feedback_cannot_be_removed(self):
-        self.client.post(f"/f/{self.token}/add/", {"full_name": "כבר הוגש"})
+        self.client.post(f"/f/{self.token}/new/", {"full_name": "כבר הוגש"})
         enrollment = self.training.enrollments.get(trainee__full_name="כבר הוגש")
         self.client.post(
             f"/f/{self.token}/t/{enrollment.id}/", self._valid_payload()
@@ -404,6 +398,78 @@ class InstructorAddsTraineesTests(FeedbackFlowTests):
         self.client.post(f"/f/{self.token}/t/{enrollment.id}/remove/")
 
         self.assertTrue(self.training.enrollments.filter(pk=enrollment.pk).exists())
+
+
+class TraineeCountSlotsTests(TestCase):
+    """
+    שליחה בלי רשימת חניכים: קובעים כמה משובים המדריך אמור למלא,
+    והוא רואה משבצות ריקות לפי המספר.
+    """
+
+    def setUp(self):
+        client = Client.objects.create(name="רכבת ישראל")
+        project = Project.objects.create(name="נהיגה מתקדמת", client=client)
+        self.training = Training.objects.create(project=project, name="מחזור ספטמבר")
+
+        criterion = Criterion.objects.create(title="נהיגת שטח", order=1)
+        self.form = FeedbackForm.objects.create(
+            training=self.training,
+            title="משוב נהג",
+            instructor_adds_trainees=True,
+            expected_trainee_count=4,
+        )
+        self.form.add_criterion(criterion, order=1)
+
+        instructor = Instructor.objects.create(full_name="מדריך")
+        self.assignment = FeedbackAssignment.objects.create(
+            form=self.form, instructor=instructor
+        )
+        self.token = self.assignment.token
+
+    def test_four_empty_slots_are_shown_when_nothing_is_filled(self):
+        body = self.client.get(f"/f/{self.token}/").content.decode()
+
+        for number in (1, 2, 3, 4):
+            self.assertIn(f"חניך {number}", body)
+        self.assertIn("0 / 4", body)
+
+    def test_slots_shrink_as_trainees_are_entered(self):
+        """אחרי חניך אחד נותרו שלוש משבצות, ממוספרות 2 עד 4."""
+        self.client.post(f"/f/{self.token}/new/", {"full_name": "ראשון"})
+
+        body = self.client.get(f"/f/{self.token}/").content.decode()
+
+        self.assertIn("ראשון", body)
+        self.assertIn("1 / 4", body)
+        for number in (2, 3, 4):
+            self.assertIn(f"חניך {number}", body)
+        self.assertNotIn("חניך 5", body)   # לא נוספת משבצת מעבר למספר שנקבע
+
+    def test_no_slots_remain_once_the_count_is_reached(self):
+        for name in ("ראשון", "שני", "שלישי", "רביעי"):
+            self.client.post(f"/f/{self.token}/new/", {"full_name": name})
+
+        body = self.client.get(f"/f/{self.token}/").content.decode()
+
+        self.assertIn("4 / 4", body)
+        self.assertNotIn("להזנת שם ומילוי משוב", body)
+        self.assertIn("הוספת חניך נוסף", body)   # אפשר עדיין לחרוג מהמספר
+
+    def test_submission_is_blocked_while_slots_remain_empty(self):
+        self.client.post(f"/f/{self.token}/new/", {"full_name": "ראשון"})
+
+        body = self.client.get(f"/f/{self.token}/").content.decode()
+
+        self.assertIn("יש להשלים את כל החניכים", body)
+
+    def test_without_a_count_no_slots_are_shown_but_adding_is_open(self):
+        self.form.expected_trainee_count = None
+        self.form.save()
+
+        body = self.client.get(f"/f/{self.token}/").content.decode()
+
+        self.assertNotIn("חניך 1", body)
+        self.assertIn("הוספת חניך נוסף", body)
 
 
 class SummaryAggregationTests(TestCase):

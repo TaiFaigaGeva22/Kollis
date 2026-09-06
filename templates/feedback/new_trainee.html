@@ -1,0 +1,46 @@
+{% extends "base_public.html" %}
+
+{% block title %}חניך חדש · משוב{% endblock %}
+{% block topsub %}
+  {% if expected %}חניך {{ slot_number }} מתוך {{ expected }}{% else %}חניך חדש{% endif %}
+{% endblock %}
+
+{% block content %}
+
+<div class="card">
+  <h2>על מי המשוב?</h2>
+  <p class="hint">
+    {% if expected %}
+      זה החניך ה-{{ slot_number }} מתוך {{ expected }} באימון «{{ training.name }}».
+    {% else %}
+      אימון «{{ training.name }}» · {{ client.name }}
+    {% endif %}
+  </p>
+
+  <form method="post" id="newTraineeForm">
+    {% csrf_token %}
+    <label class="field" for="full_name">שם מלא של החניך <span class="required">*</span></label>
+    <input type="text" id="full_name" name="full_name" required autocomplete="off"
+           autofocus placeholder="שם פרטי ושם משפחה">
+
+    <label class="field" for="organization">יחידה / ארגון</label>
+    <input type="text" id="organization" name="organization" autocomplete="off"
+           placeholder="לא חובה">
+  </form>
+
+  <p style="margin-top:14px"><a href="{% url 'feedback:overview' assignment.token %}">← חזרה לרשימה</a></p>
+</div>
+
+<footer>אחרי השם ייפתח טופס המשוב עצמו.</footer>
+
+{% endblock %}
+
+{% block stickybar %}
+<div class="stickybar">
+  <div class="inner">
+    <button class="btn btn-main btn-block" type="submit" form="newTraineeForm">
+      המשך למילוי המשוב
+    </button>
+  </div>
+</div>
+{% endblock %}
