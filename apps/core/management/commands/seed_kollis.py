@@ -107,7 +107,29 @@ class Command(BaseCommand):
                     [types_by_name[n] for n in type_names if n in types_by_name]
                 )
 
+        certificate_created = self._ensure_certificate_template()
+
         self.stdout.write(self.style.SUCCESS(
             f"נוספו {created_types} סוגי הדרכה ו-{created_criteria} קריטריונים. "
             f"סה\"כ במאגר: {Criterion.objects.count()} קריטריונים."
         ))
+        if certificate_created:
+            self.stdout.write(self.style.SUCCESS("נוצרה תבנית תעודה ברירת מחדל."))
+
+    def _ensure_certificate_template(self) -> bool:
+        """תבנית תעודה אחת, בניסוח ובצבעים של התעודה הקיימת של החברה."""
+        from apps.certificates.models import CertificateTemplate
+
+        if CertificateTemplate.objects.exists():
+            return False
+
+        CertificateTemplate.objects.create(
+            name="תעודה סטנדרטית",
+            is_default=True,
+            intro_line="וזאת לתעודה כי –",
+            body_template="ביצע בהצלחה {course}",
+            body_template_female="ביצעה בהצלחה {course}",
+            signatory_name="IDAN VOSCO",
+            date_caption="DATE",
+        )
+        return True

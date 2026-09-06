@@ -12,6 +12,7 @@ from django.contrib.admin.views.decorators import staff_member_required
 from django.http import HttpResponse
 from django.shortcuts import get_object_or_404
 from django.urls import reverse
+from django.utils import timezone
 from django.utils.encoding import iri_to_uri
 
 from apps.feedback.models import FeedbackResponse, NoteType
@@ -125,6 +126,102 @@ def summary_preview(request, pk):
                     note="תצוגה מקדימה של מסמך הסיכום")
     return render(request, "documents/summary_doc.html",
                   _summary_context(summary, preview=True))
+
+
+# ---------------------------------------------------------------- תעודה
+
+def _certificate_context(enrollment, *, preview: bool) -> dict:
+    from django.contrib.staticfiles.storage import staticfiles_storage
+
+    from apps.certificates.models import CertificateTemplate
+    from apps.certificates.qr import qr_svg
+
+    training = enrollment.training
+    trainee = enrollment.trainee
+    template = training.certificate_template or CertificateTemplate.get_default()
+    if template is None:
+        template = CertificateTemplate(name="ברירת מחדל")   # לא נשמר — רק לתצוגה
+
+    issue_date = (
+        enrollment.certificate_issued_at.date()
+        if enrollment.certificate_issued_at
+        else (training.end_date or training.start_date or timezone.localdate())
+    )
+    course = training.certificate_course_name or training.name
+
+    fields = {
+        "trainee": trainee.full_name,
+        "course": course,
+        "client": training.project.client.name,
+        "date": f"{issue_date.day}.{issue_date.month}.{issue_date.year}",
+        "training": training.name,
+    }
+
+    logo_url = (
+        template.logo.url if template.logo
+        else staticfiles_storage.url("brand/kollis-logo.svg")
+    )
+
+    return {
+        "template": template,
+        "enrollment": enrollment,
+        "trainee": trainee,
+        "training": training,
+        "client": training.project.client,
+        "statement": template.render_body(
+            fields, female=(trainee.gender == "female")
+        ),
+        "issue_date": fields["date"],
+        "logo_url": logo_url,
+        "extra_logos": template.extra_logos.all() if template.pk else [],
+        "qr_svg": qr_svg(template.render_qr(fields)),
+        "preview": preview,
+    }
+
+
+def _get_enrollment(pk: int):
+    from apps.training.models import Enrollment
+
+    return get_object_or_404(
+        Enrollment.objects.select_related(
+            "trainee", "training__project__client", "training__certificate_template"
+        ),
+        pk=pk,
+    )
+
+
+@staff_member_required
+def certificate_preview(request, pk):
+    from django.shortcuts import render
+
+    enrollment = _get_enrollment(pk)
+    AuditLog.record(actor=request.user, action=AuditAction.VIEW, obj=enrollment,
+                    note="תצוגה מקדימה של תעודה")
+    return render(request, "documents/certificate.html",
+                  _certificate_context(enrollment, preview=True))
+
+
+@staff_member_required
+def certificate_pdf(request, pk):
+    enrollment = _get_enrollment(pk)
+    try:
+        pdf_bytes = render_pdf(
+            "documents/certificate.html",
+            _certificate_context(enrollment, preview=False),
+            landscape=True,
+        )
+    except PdfEngineUnavailable as exc:
+        return _engine_error(exc)
+
+    if enrollment.certificate_issued_at is None:
+        enrollment.certificate_issued_at = timezone.now()
+        enrollment.save(update_fields=["certificate_issued_at"])
+
+    AuditLog.record(actor=request.user, action=AuditAction.VIEW, obj=enrollment,
+                    note="הפקת תעודה")
+    name = safe_filename("תעודה", enrollment.trainee.full_name,
+                         enrollment.training.name)
+    return _pdf_response(pdf_bytes, name)
 
 
 @staff_member_required

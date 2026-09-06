@@ -13,6 +13,8 @@ from django.test import TestCase
 from apps.feedback.models import Criterion
 from apps.training.models import Client, Instructor, Project, Training
 
+from .models import Role
+
 User = get_user_model()
 
 
@@ -231,6 +233,74 @@ class BootstrapAdminTests(TestCase):
         self._run(**env)
 
         self.assertEqual(User.objects.filter(username="firstadmin").count(), 1)
+
+
+class NewUserTests(TestCase):
+    """
+    יצירת משתמש חדש דרך המסך. הנקודה הרגישה: משתמש שנוצר בלי הרשאת
+    כניסה נראה תקין לגמרי ופשוט לא מצליח להתחבר, בלי הסבר.
+    """
+
+    def setUp(self):
+        self.admin = User.objects.create_superuser(
+            username="owner", password="a-long-test-password"
+        )
+        self.client.force_login(self.admin)
+
+    def test_a_user_created_from_the_screen_can_log_in(self):
+        self.client.post("/admin/core/user/add/", {
+            "username": "newperson",
+            "full_name": "עובד חדש",
+            "email": "new@example.com",
+            "phone": "",
+            "password1": "a-long-brand-new-password",
+            "password2": "a-long-brand-new-password",
+            "role": Role.OPS_MANAGER,
+            "is_staff": "on",
+        })
+
+        created = User.objects.get(username="newperson")
+        self.assertTrue(created.is_staff)
+
+        self.client.logout()
+        self.assertTrue(
+            self.client.login(
+                username="newperson", password="a-long-brand-new-password"
+            )
+        )
+        self.assertEqual(self.client.get("/admin/").status_code, 200)
+
+    def test_the_access_checkbox_is_ticked_by_default_on_the_add_screen(self):
+        """
+        מדריכים לא מקבלים חשבון, ולכן כל חשבון שנוצר במסך נועד להיכנס.
+        התיבה מגיעה מסומנת כדי שלא ייווצר משתמש שלא מצליח להתחבר.
+
+        (בקוד, User.objects.create_user קובע «ללא גישה» במפורש —
+        זו התנהגות של Django עצמו וההגדרה כאן לא משנה אותה.)
+        """
+        page = self.client.get("/admin/core/user/add/")
+
+        self.assertEqual(page.status_code, 200)
+        self.assertTrue(page.context["adminform"].form["is_staff"].initial)
+
+    def test_sensitive_permissions_are_off_by_default(self):
+        page = self.client.get("/admin/core/user/add/")
+
+        form = page.context["adminform"].form
+        self.assertFalse(form["can_view_rates"].initial)
+        self.assertFalse(form["can_delete_records"].initial)
+
+    def test_a_user_without_access_cannot_log_in(self):
+        person = User.objects.create_user(
+            username="noaccess", password="a-long-test-password", is_staff=False
+        )
+        self.client.logout()
+
+        self.client.login(username="noaccess", password="a-long-test-password")
+
+        page = self.client.get("/admin/")
+        self.assertNotEqual(page.status_code, 200)
+        self.assertFalse(person.is_staff)
 
 
 class VisibilityTests(TestCase):

@@ -21,8 +21,8 @@ class PdfEngineUnavailable(RuntimeError):
     """Playwright או Chromium אינם מותקנים."""
 
 
-def html_to_pdf(html: str) -> bytes:
-    """ממיר מחרוזת HTML ל-PDF בגודל A4."""
+def html_to_pdf(html: str, *, landscape: bool = False) -> bytes:
+    """ממיר מחרוזת HTML ל-PDF בגודל A4. התעודה מודפסת לרוחב."""
     try:
         from playwright.sync_api import sync_playwright
     except ImportError as exc:  # pragma: no cover - תלוי בסביבה
@@ -41,17 +41,20 @@ def html_to_pdf(html: str) -> bytes:
             page.evaluate("() => document.fonts.ready")
             return page.pdf(
                 format="A4",
+                landscape=landscape,
                 print_background=True,
-                margin=PAGE_MARGINS,
-                prefer_css_page_size=False,
+                # לתעודה הפריסה נקבעת בעיצוב עצמו, בלי שוליים מבחוץ
+                margin={"top": "0", "bottom": "0", "left": "0", "right": "0"}
+                if landscape else PAGE_MARGINS,
+                prefer_css_page_size=landscape,
             )
         finally:
             browser.close()
 
 
-def render_pdf(template_name: str, context: dict) -> bytes:
+def render_pdf(template_name: str, context: dict, *, landscape: bool = False) -> bytes:
     """מרנדר תבנית ומחזיר PDF."""
-    return html_to_pdf(render_to_string(template_name, context))
+    return html_to_pdf(render_to_string(template_name, context), landscape=landscape)
 
 
 def safe_filename(*parts: str) -> str:

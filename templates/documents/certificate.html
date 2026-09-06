@@ -1,0 +1,158 @@
+{% load static %}<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<title>תעודה · {{ trainee.full_name }}</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Assistant:wght@400;600;700&display=swap">
+<style>
+/* ==========================================================================
+   תעודת סיום — לרוחב, בפריסה של התעודה הקיימת של החברה.
+   כל הצבעים והטקסטים מגיעים מתבנית התעודה וניתנים לעריכה במערכת.
+   ========================================================================== */
+
+@page { size: A4 landscape; margin: 0; }
+
+:root{
+  --bg: {{ template.background_color }};
+  --ink: {{ template.text_color }};
+  --accent: {{ template.accent_color }};
+}
+
+*{ box-sizing:border-box; }
+html{ direction:rtl; }
+body{
+  margin:0;
+  background:var(--bg);
+  color:var(--ink);
+  font-family:"Assistant","Segoe UI",Arial,sans-serif;
+}
+
+.sheet{
+  width:297mm; height:210mm;
+  padding:16mm 20mm 14mm;
+  display:flex; flex-direction:column;
+  position:relative;
+  background:var(--bg);
+}
+
+/* -- ראש התעודה ------------------------------------------------------- */
+
+.head{ position:relative; text-align:center; }
+.head .logo{ height:26mm; width:auto; }
+.head .qr{ position:absolute; inset-inline-start:0; top:0; }
+.head .qr svg{ display:block; }
+
+/* -- גוף -------------------------------------------------------------- */
+
+.body{
+  flex:1;
+  display:flex; flex-direction:column;
+  align-items:center; justify-content:center;
+  text-align:center;
+  gap:6mm;
+}
+
+.intro{ font-size:19pt; letter-spacing:.02em; }
+
+.name{
+  font-size:44pt; font-weight:700; line-height:1.15;
+  letter-spacing:-.01em;
+  margin:0;
+}
+
+.rule{
+  width:96mm; height:0;
+  border-top:.6mm solid var(--accent);
+}
+
+.statement{ font-size:20pt; line-height:1.4; max-width:210mm; }
+
+/* -- תחתית ------------------------------------------------------------ */
+
+.foot{
+  display:flex; align-items:flex-end; justify-content:space-between;
+  gap:10mm;
+}
+
+.foot .cell{ text-align:center; min-width:46mm; }
+
+.signature{ position:relative; height:20mm; }
+.signature img{ max-height:20mm; max-width:52mm; }
+
+.cell .line{
+  border-top:.5mm solid var(--accent);
+  margin:2mm 0 1.5mm;
+}
+.cell .caption{ font-size:11pt; letter-spacing:.06em; font-weight:600; }
+
+.partners{
+  display:flex; align-items:flex-end; justify-content:center; gap:9mm;
+  flex:1;
+}
+.partners figure{ margin:0; text-align:center; }
+.partners img{ max-height:17mm; max-width:36mm; }
+.partners figcaption{ font-size:8.5pt; margin-top:1mm; opacity:.75; }
+
+.date-value{ font-size:17pt; font-weight:600; }
+
+@media screen{
+  body{ background:#7b7b7b; padding:18px; }
+  .sheet{ margin:0 auto; box-shadow:0 6px 30px rgba(0,0,0,.35); }
+}
+</style>
+</head>
+<body>
+
+<div class="sheet">
+
+  <div class="head">
+    {% if qr_svg %}<div class="qr">{{ qr_svg|safe }}</div>{% endif %}
+    {% if logo_url %}
+      <img class="logo" src="{{ logo_url }}" alt="">
+    {% endif %}
+  </div>
+
+  <div class="body">
+    {% if template.intro_line %}<div class="intro">{{ template.intro_line }}</div>{% endif %}
+    <h1 class="name">{{ trainee.full_name }}</h1>
+    <div class="rule"></div>
+    <div class="statement">{{ statement }}</div>
+  </div>
+
+  <div class="foot">
+
+    <div class="cell">
+      <div class="signature">
+        {% if template.signature_image %}
+          <img src="{{ template.signature_image.url }}" alt="">
+        {% endif %}
+      </div>
+      <div class="line"></div>
+      <div class="caption">{{ template.signatory_caption|default:template.signatory_name }}</div>
+    </div>
+
+    <div class="partners">
+      {% for logo in extra_logos %}
+        <figure>
+          <img src="{{ logo.image.url }}" alt="">
+          {% if logo.caption %}<figcaption>{{ logo.caption }}</figcaption>{% endif %}
+        </figure>
+      {% endfor %}
+    </div>
+
+    <div class="cell">
+      <div class="signature" style="display:flex;align-items:flex-end;justify-content:center">
+        <span class="date-value">{{ issue_date }}</span>
+      </div>
+      <div class="line"></div>
+      <div class="caption">{{ template.date_caption }}</div>
+    </div>
+
+  </div>
+
+</div>
+
+</body>
+</html>

@@ -80,6 +80,7 @@ INSTALLED_APPS = [
     "apps.training",
     "apps.feedback",
     "apps.summaries",
+    "apps.certificates",
 ]
 
 MIDDLEWARE = [

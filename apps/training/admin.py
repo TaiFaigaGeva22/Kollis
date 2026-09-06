@@ -1,6 +1,7 @@
 from django.contrib import admin
+from django.urls import reverse
 
-from apps.core.admin_utils import AMBER, GREEN, tag
+from apps.core.admin_utils import AMBER, GREEN, GREY, links, tag
 
 from .models import (
     Client,
@@ -87,7 +88,17 @@ class EnrollmentInline(admin.TabularInline):
     model = Enrollment
     extra = 0
     autocomplete_fields = ("trainee",)
-    fields = ("serial", "trainee", "exam_score", "notes")
+    readonly_fields = ("certificate_links",)
+    fields = ("serial", "trainee", "exam_score", "certificate_links", "notes")
+
+    @admin.display(description="תעודה")
+    def certificate_links(self, obj):
+        if not obj.pk:
+            return tag("אחרי שמירה", GREY)
+        return links(
+            ("תצוגה מקדימה", reverse("docs:certificate", args=[obj.pk])),
+            ("הורדת PDF", reverse("docs:certificate_pdf", args=[obj.pk])),
+        )
 
 
 class TrainingInline(admin.TabularInline):
@@ -135,6 +146,10 @@ class TrainingAdmin(admin.ModelAdmin):
         (None, {"fields": ("project", "name", "training_type")}),
         ("מתי ואיפה", {"fields": ("start_date", "end_date", "location", "vehicle_type")}),
         ("היקף", {"fields": ("expected_trainees",)}),
+        ("תעודה", {
+            "fields": ("certificate_template", "certificate_course_name"),
+            "description": "שם הקורס בתעודה יכול להיות שונה משם האימון הפנימי.",
+        }),
         ("הערות", {"fields": ("notes",)}),
     )
 
@@ -146,8 +161,17 @@ class TrainingAdmin(admin.ModelAdmin):
 @admin.register(Trainee)
 class TraineeAdmin(admin.ModelAdmin):
     list_display = ("full_name", "organization", "country", "trainings_count")
-    list_filter = ("country", "organization")
+    list_filter = ("country", "organization", "gender")
     search_fields = ("full_name", "organization", "phone")
+    fieldsets = (
+        (None, {"fields": ("full_name", "organization", "phone")}),
+        ("פרטים", {"fields": ("prior_certifications", "country")}),
+        ("תעודה", {
+            "fields": ("gender",),
+            "description": "משפיע רק על ניסוח התעודה — «ביצע» מול «ביצעה».",
+        }),
+        ("הערות", {"fields": ("notes",)}),
+    )
 
     @admin.display(description="אימונים")
     def trainings_count(self, obj):

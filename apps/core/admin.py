@@ -25,9 +25,21 @@ class UserAdmin(BaseUserAdmin):
         ("תאריכים", {"fields": ("last_login", "date_joined")}),
     )
     add_fieldsets = (
-        (None, {
+        ("פרטי המשתמש", {
             "classes": ("wide",),
-            "fields": ("username", "full_name", "email", "role", "password1", "password2"),
+            "fields": ("username", "full_name", "email", "phone"),
+        }),
+        ("סיסמה", {
+            "classes": ("wide",),
+            "fields": ("password1", "password2"),
+            "description": "סיסמה זמנית. אחרי הכניסה הראשונה כדאי שהמשתמש "
+                           "יחליף אותה בעצמו במסך «שינוי סיסמה».",
+        }),
+        ("תפקיד והרשאות", {
+            "classes": ("wide",),
+            "fields": ("role", "is_staff", "can_view_rates", "can_delete_records"),
+            "description": "«רשאי לראות תעריפים ושכר» מיועד רק למי שאחראי על "
+                           "חישובי שכר. ברירת המחדל היא ללא.",
         }),
     )
 

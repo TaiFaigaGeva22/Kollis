@@ -231,6 +231,23 @@ class Training(SoftDeleteModel, TimeStampedModel):
     expected_trainees = models.PositiveIntegerField(
         "מספר חניכים מתוכנן", null=True, blank=True
     )
+
+    # ---- תעודה ----
+    certificate_template = models.ForeignKey(
+        "certificates.CertificateTemplate",
+        verbose_name="תבנית תעודה",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="trainings",
+        help_text="אם ריק — תשמש תבנית ברירת המחדל.",
+    )
+    certificate_course_name = models.CharField(
+        "שם הקורס בתעודה", max_length=200, blank=True,
+        help_text="השם כפי שהוא צריך להופיע על התעודה. לדוגמה: "
+                  "«רענון קיץ — נהיגה מתקדמת». אם ריק — ישמש שם האימון.",
+    )
+
     notes = models.TextField("הערות", blank=True)
 
     class Meta:
@@ -378,6 +395,16 @@ class Trainee(SoftDeleteModel, TimeStampedModel):
     full_name = models.CharField("שם מלא", max_length=140)
     organization = models.CharField("יחידה / ארגון", max_length=160, blank=True)
     phone = models.CharField("טלפון", max_length=40, blank=True)
+
+    # נדרש רק כדי שהתעודה תיכתב בלשון הנכונה («ביצע» מול «ביצעה»).
+    # לא חובה — בלי זה תשמש הלשון שבתבנית.
+    gender = models.CharField(
+        "לשון פנייה בתעודה",
+        max_length=10,
+        blank=True,
+        choices=[("male", "לשון זכר"), ("female", "לשון נקבה")],
+        help_text="משפיע רק על ניסוח התעודה. אפשר להשאיר ריק.",
+    )
     prior_certifications = models.TextField("הסמכות קודמות", blank=True)
     country = models.CharField("מדינה", max_length=80, default="ישראל", blank=True)
     notes = models.TextField("הערות", blank=True)

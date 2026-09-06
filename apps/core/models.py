@@ -27,6 +27,15 @@ class User(AbstractUser):
     phone = models.CharField("טלפון", max_length=30, blank=True)
     role = models.CharField("תפקיד", max_length=30, choices=Role.choices, default=Role.VIEWER)
 
+    # כל מי שמקבל חשבון במערכת הזו הוא עובד של החברה — מדריכים וחניכים
+    # אינם מקבלים חשבון כלל. לכן ברירת המחדל היא גישה, ולא היעדר גישה:
+    # אחרת כל משתמש חדש נוצר בלי יכולת להיכנס, בלי שום סימן שמסביר למה.
+    is_staff = models.BooleanField(
+        "רשאי להיכנס למערכת",
+        default=True,
+        help_text="בלי סימון כאן המשתמש לא יוכל להתחבר כלל.",
+    )
+
     # תשובה 2.4 — תעריפי מדריכים גלויים רק למי שאחראי על חישובי שכר.
     can_view_rates = models.BooleanField(
         "רשאי לראות תעריפים ושכר",
