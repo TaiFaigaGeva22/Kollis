@@ -6,6 +6,9 @@ openpyxl==3.1.5
 #   python -m playwright install chromium
 playwright==1.62.0
 
+# קוד הסריקה על התעודה. נוצר כ-SVG, ולכן אין צורך בספריית עיבוד תמונה.
+qrcode==8.2
+
 # בענן בלבד (מסד נתונים Postgres ושרת ווב):
 # psycopg[binary]==3.2.3
 # gunicorn==23.0.0
