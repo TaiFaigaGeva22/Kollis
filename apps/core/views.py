@@ -33,7 +33,17 @@ def _letterhead() -> dict:
         company.logo.url if company.logo
         else staticfiles_storage.url("brand/kollis-logo.svg")
     )
-    return {"company": company, "logo_url": logo_url}
+    # ברקע מופיע הגלובוס בלבד, כמו בנייר המכתבים. אם הוגדר לוגו משלכם —
+    # הוא ישמש גם לרקע, כי אין לנו ממנו גרסת סמל נפרדת.
+    watermark_url = (
+        company.logo.url if company.logo
+        else staticfiles_storage.url("brand/kollis-globe.svg")
+    )
+    return {
+        "company": company,
+        "logo_url": logo_url,
+        "watermark_url": watermark_url,
+    }
 
 
 def _pdf_response(pdf_bytes: bytes, filename: str) -> HttpResponse:

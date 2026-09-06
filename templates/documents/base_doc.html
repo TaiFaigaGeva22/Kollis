@@ -46,23 +46,30 @@ body{
 
 .sheet-head{
   position:fixed;
-  top:-26mm; inset-inline:0;
+  top:-27mm; inset-inline:0;
   text-align:center;
 }
-.sheet-head img{ height:17mm; width:auto }
+.sheet-head img{ height:13mm; width:auto }
 
+/*
+  הסמל הדהוי חייב לשבת מתחת לתוכן אך מעל רקע העמוד. z-index שלילי היה
+  מסתיר אותו מאחורי רקע הגוף, ולכן התוכן הוא זה שמורם מעליו.
+*/
 .sheet-mark{
   position:fixed;
   top:50%; inset-inline-start:50%;
   transform:translate(50%,-50%);
-  width:110mm;
-  opacity:.045;
-  z-index:-1;
+  width:120mm; height:auto;
+  opacity:.05;
+  z-index:0;
 }
+
+.doc-body{ position:relative; z-index:1 }
 
 .sheet-foot{
   position:fixed;
   bottom:-20mm; inset-inline:0;
+  z-index:2;
 }
 .sheet-foot .rule{
   border-top:.4mm solid var(--sage);
@@ -182,11 +189,13 @@ ul.notes li{ margin-bottom:4pt; break-inside:avoid }
     {% if logo_url %}<img src="{{ logo_url }}" alt="">{% endif %}
   </div>
 
-  {% if company.show_watermark and logo_url %}
-    <img class="sheet-mark" src="{{ logo_url }}" alt="">
+  {% if company.show_watermark and watermark_url %}
+    <img class="sheet-mark" src="{{ watermark_url }}" alt="">
   {% endif %}
 
-  {% block content %}{% endblock %}
+  <div class="doc-body">
+    {% block content %}{% endblock %}
+  </div>
 
   <div class="sheet-foot">
     <div class="rule"></div>
