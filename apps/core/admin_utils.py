@@ -91,6 +91,56 @@ def copyable_link(url: str):
     )
 
 
+def israeli_phone_to_international(phone: str) -> str:
+    """
+    ממיר טלפון ישראלי לפורמט שוואטסאפ דורש: קידומת מדינה בלי סימן חיבור.
+    «050-123-4567» → «972501234567»
+    מחזיר מחרוזת ריקה אם זה לא נראה כמו מספר טלפון.
+    """
+    digits = "".join(character for character in phone if character.isdigit())
+    if not digits:
+        return ""
+    if digits.startswith("972"):
+        return digits
+    if digits.startswith("0"):
+        return "972" + digits[1:]
+    return digits
+
+
+def send_buttons(*, url: str, phone: str = "", email: str = "", message: str = "",
+                 subject: str = ""):
+    """
+    כפתורי שליחה שלא דורשים שום הגדרת שרת: פותחים וואטסאפ או את תוכנת
+    הדואר עם ההודעה מוכנה, ומשאירים למשתמש ללחוץ «שלח».
+    """
+    from urllib.parse import quote
+
+    body = message or url
+    buttons = []
+
+    international = israeli_phone_to_international(phone)
+    if international:
+        buttons.append((
+            f"https://wa.me/{international}?text={quote(body)}",
+            "שליחה בוואטסאפ",
+        ))
+
+    if email:
+        buttons.append((
+            f"mailto:{quote(email)}?subject={quote(subject)}&body={quote(body)}",
+            "שליחה במייל",
+        ))
+
+    if not buttons:
+        return tag("אין טלפון או דוא״ל למדריך — אפשר להעתיק את הקישור ידנית", GREY)
+
+    return format_html_join(
+        mark_safe(" "),
+        '<a class="button" style="padding:3px 10px" href="{}" target="_blank">{}</a>',
+        buttons,
+    )
+
+
 def links(*pairs):
     """שורת קישורים מופרדת בנקודה: ((טקסט, כתובת), ...)"""
     return format_html_join(

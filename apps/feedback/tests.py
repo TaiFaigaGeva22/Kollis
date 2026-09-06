@@ -102,6 +102,26 @@ class FeedbackFlowTests(TestCase):
         for trainee in self.trainees:
             self.assertIn(trainee.full_name, body)
 
+    def test_one_link_covers_every_trainee_in_the_training(self):
+        """
+        מדריך מקבל קישור אחד לכל האימון, לא קישור לכל חניך.
+        """
+        page = self.client.get(f"/f/{self.token}/")
+        body = page.content.decode()
+
+        for trainee in self.trainees:
+            self.assertIn(trainee.full_name, body)
+        # ולכל אחד יש כניסה לטופס שלו מתוך אותו עמוד
+        for enrollment in self.training.enrollments.all():
+            self.assertIn(f"/f/{self.token}/t/{enrollment.id}/", body)
+
+    def test_a_second_instructor_gets_a_different_link(self):
+        second = Instructor.objects.create(full_name="מדריך שני")
+        other = FeedbackAssignment.objects.create(form=self.form, instructor=second)
+
+        self.assertNotEqual(other.token, self.token)
+        self.assertEqual(self.client.get(f"/f/{other.token}/").status_code, 200)
+
     def test_fill_page_lists_every_criterion(self):
         enrollment = self.training.enrollments.first()
         response = self.client.get(f"/f/{self.token}/t/{enrollment.id}/")

@@ -294,6 +294,74 @@ class AdminRenderingTests(DocumentFixture):
         self.assertContains(page, assignment.token)
 
 
+class SendLinkTests(DocumentFixture):
+    """כפתורי השליחה למדריך — וואטסאפ ומייל, בלי הגדרת שרת."""
+
+    def setUp(self):
+        super().setUp()
+        self.assignment = self.response.assignment
+        self.url = f"/admin/feedback/feedbackassignment/{self.assignment.pk}/change/"
+
+    def test_whatsapp_and_email_buttons_appear(self):
+        self.instructor.phone = "050-123-4567"
+        self.instructor.email = "guide@example.com"
+        self.instructor.save()
+
+        body = self.client.get(self.url).content.decode()
+
+        self.assertIn("https://wa.me/972501234567", body)
+        self.assertIn("mailto:guide%40example.com", body)
+
+    def test_message_carries_the_personal_link(self):
+        body = self.client.get(self.url).content.decode()
+
+        self.assertIn(self.assignment.token, body)
+
+    def test_instructor_without_contact_details_still_gets_a_copyable_link(self):
+        self.instructor.phone = ""
+        self.instructor.email = ""
+        self.instructor.save()
+
+        page = self.client.get(self.url)
+
+        self.assertEqual(page.status_code, 200)
+        self.assertContains(page, "אפשר להעתיק את הקישור ידנית")
+        self.assertContains(page, self.assignment.token)
+
+    def test_revoked_assignment_page_still_renders(self):
+        """מסך של קישור מבוטל חייב להיטען, לא לקרוס."""
+        self.assignment.is_revoked = True
+        self.assignment.save()
+
+        page = self.client.get(self.url)
+
+        self.assertEqual(page.status_code, 200)
+        self.assertContains(page, "הקישור אינו בתוקף")
+
+
+class PhoneNormalisationTests(TestCase):
+    """המרת טלפון ישראלי לפורמט שוואטסאפ דורש."""
+
+    def test_local_format(self):
+        from .admin_utils import israeli_phone_to_international as convert
+
+        self.assertEqual(convert("0501234567"), "972501234567")
+        self.assertEqual(convert("050-123-4567"), "972501234567")
+        self.assertEqual(convert("050 123 4567"), "972501234567")
+
+    def test_already_international(self):
+        from .admin_utils import israeli_phone_to_international as convert
+
+        self.assertEqual(convert("+972501234567"), "972501234567")
+        self.assertEqual(convert("972501234567"), "972501234567")
+
+    def test_empty_or_nonsense_returns_nothing(self):
+        from .admin_utils import israeli_phone_to_international as convert
+
+        self.assertEqual(convert(""), "")
+        self.assertEqual(convert("אין טלפון"), "")
+
+
 class AdminEscapingTests(DocumentFixture):
     """
     טקסט שמדריך כותב מגיע דרך קישור ציבורי בלי חשבון. הוא חייב לעבור

@@ -1,7 +1,18 @@
 from django.contrib import admin
 from django.urls import reverse
+from django.utils.html import format_html
 
-from apps.core.admin_utils import AMBER, GREEN, GREY, RED, bullet_list, copyable_link, links, tag
+from apps.core.admin_utils import (
+    AMBER,
+    GREEN,
+    GREY,
+    RED,
+    bullet_list,
+    copyable_link,
+    links,
+    send_buttons,
+    tag,
+)
 
 from .models import (
     Criterion,
@@ -53,6 +64,33 @@ class FeedbackFormCriterionInline(admin.TabularInline):
     ordering = ("order",)
 
 
+def assignment_message(assignment) -> str:
+    """ההודעה שנשלחת למדריך יחד עם הקישור."""
+    training = assignment.form.training
+    client = training.project.client
+    dates = training.date_range_display
+    when = f" ({dates})" if dates else ""
+    return (
+        f"שלום {assignment.instructor.full_name},\n"
+        f"מצורף קישור למילוי משוב על אימון «{training.name}» "
+        f"עבור {client.name}{when}.\n"
+        f"הקישור אישי ומרכז את כל החניכים שלך באימון:\n"
+        f"{assignment.url}\n"
+        f"תודה, צוות Kollis"
+    )
+
+
+def assignment_send_buttons(assignment):
+    instructor = assignment.instructor
+    return send_buttons(
+        url=assignment.url,
+        phone=instructor.phone,
+        email=instructor.email,
+        message=assignment_message(assignment),
+        subject=f"משוב לאימון {assignment.form.training.name}",
+    )
+
+
 def assignment_progress(assignment):
     """כמה משובים כבר הוגשו מתוך כמה חניכים."""
     total = assignment.form.training.enrollments.count()
@@ -73,10 +111,21 @@ class FeedbackAssignmentInline(admin.TabularInline):
     model = FeedbackAssignment
     extra = 0
     autocomplete_fields = ("instructor",)
-    readonly_fields = ("link_display", "progress_display", "opened_at")
-    fields = ("instructor", "link_display", "progress_display", "sent_at", "opened_at", "is_revoked")
+    readonly_fields = ("send_display", "link_display", "progress_display", "opened_at")
+    fields = (
+        "instructor", "send_display", "link_display", "progress_display",
+        "sent_at", "is_revoked",
+    )
 
-    @admin.display(description="הקישור לשליחה למדריך")
+    @admin.display(description="שליחה")
+    def send_display(self, obj):
+        if not obj.pk:
+            return tag("יופיע אחרי שמירה", GREY)
+        if not obj.is_usable:
+            return tag("הקישור אינו בתוקף", RED)
+        return assignment_send_buttons(obj)
+
+    @admin.display(description="או להעתיק ידנית")
     def link_display(self, obj):
         if not obj.pk:
             return tag("הקישור ייווצר אחרי שמירה", GREY)
@@ -214,24 +263,46 @@ class FeedbackAssignmentAdmin(admin.ModelAdmin):
     list_filter = ("is_revoked", "form__training")
     search_fields = ("instructor__full_name", "form__title")
     autocomplete_fields = ("instructor", "form")
-    readonly_fields = ("token", "link_display", "progress_display", "opened_at")
+    readonly_fields = (
+        "token", "send_display", "link_display", "message_display",
+        "progress_display", "opened_at",
+    )
 
     fieldsets = (
         (None, {"fields": ("form", "instructor")}),
-        ("הקישור", {
-            "fields": ("link_display",),
-            "description": "זה מה ששולחים למדריך. אין צורך בחשבון ובסיסמה.",
+        ("שליחה למדריך", {
+            "fields": ("send_display", "link_display", "message_display"),
+            "description": "הקישור אישי ומרכז את כל החניכים של המדריך באימון. "
+                           "אין צורך בחשבון ובסיסמה.",
         }),
         ("מעקב", {"fields": ("progress_display", "sent_at", "opened_at", "is_revoked")}),
     )
 
-    @admin.display(description="הקישור לשליחה למדריך")
+    @admin.display(description="שליחה בלחיצה")
+    def send_display(self, obj):
+        if not obj.pk:
+            return "—"
+        if not obj.is_usable:
+            return tag("הקישור אינו בתוקף", RED)
+        return assignment_send_buttons(obj)
+
+    @admin.display(description="או להעתיק ידנית")
     def link_display(self, obj):
         if not obj.pk:
             return "—"
         if not obj.is_usable:
-            return format_html('<span style="color:#A63A2A">הקישור אינו בתוקף</span>')
+            return tag("הקישור אינו בתוקף", RED)
         return copyable_link(obj.url)
+
+    @admin.display(description="נוסח ההודעה")
+    def message_display(self, obj):
+        if not obj.pk:
+            return "—"
+        return format_html(
+            '<pre style="white-space:pre-wrap;margin:0;font-family:inherit;'
+            'background:#f6f8f7;padding:8px;border-radius:6px">{}</pre>',
+            assignment_message(obj),
+        )
 
     @admin.display(description="מצב המילוי")
     def progress_display(self, obj):
