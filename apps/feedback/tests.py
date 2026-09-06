@@ -26,6 +26,7 @@ from .models import (
     Criterion,
     FeedbackAssignment,
     FeedbackForm,
+    FeedbackFormCriterion,
     FeedbackResponse,
     NoteType,
     ResponseStatus,
@@ -566,6 +567,67 @@ class CriterionBankTests(TestCase):
         self.assertEqual(form.items.count(), 1)
         self.assertEqual(form.items.first().title_snapshot, "קריטריון ישן")
         self.assertFalse(Criterion.objects.filter(is_active=True).exists())
+
+    def test_choosing_a_criterion_fills_the_wording_by_itself(self):
+        """
+        במסך התבנית בוחרים קריטריון מהמאגר ושומרים. הכותרת והפירוט
+        חייבים להתמלא לבד — אחרת המדריך מקבל שורה ריקה.
+        """
+        criterion = Criterion.objects.create(
+            title="נהיגת שטח",
+            description="תפעול טכני, קריאת שטח, בחירת נתיב ומעבר מכשולים",
+        )
+        client = Client.objects.create(name="לקוח")
+        project = Project.objects.create(name="פרויקט", client=client)
+        training = Training.objects.create(project=project, name="אימון")
+        form = FeedbackForm.objects.create(training=training, title="משוב")
+
+        # כמו שמירה מהמסך: רק הקריטריון נבחר, בלי להקליד נוסח
+        item = FeedbackFormCriterion.objects.create(form=form, criterion=criterion)
+
+        self.assertEqual(item.title_snapshot, "נהיגת שטח")
+        self.assertEqual(
+            item.description_snapshot,
+            "תפעול טכני, קריאת שטח, בחירת נתיב ומעבר מכשולים",
+        )
+
+    def test_a_manual_wording_is_kept(self):
+        """אם ניסחו במפורש אחרת למשוב מסוים — הנוסח שנכתב לא נדרס."""
+        criterion = Criterion.objects.create(title="נוסח מהמאגר", description="פירוט מהמאגר")
+        client = Client.objects.create(name="לקוח")
+        project = Project.objects.create(name="פרויקט", client=client)
+        training = Training.objects.create(project=project, name="אימון")
+        form = FeedbackForm.objects.create(training=training, title="משוב")
+
+        item = FeedbackFormCriterion.objects.create(
+            form=form, criterion=criterion,
+            title_snapshot="נוסח מיוחד למשוב הזה",
+        )
+
+        self.assertEqual(item.title_snapshot, "נוסח מיוחד למשוב הזה")
+        self.assertEqual(item.description_snapshot, "פירוט מהמאגר")
+
+    def test_the_instructor_sees_the_title_and_the_detail_below_it(self):
+        criterion = Criterion.objects.create(
+            title="בדיקות מקדימות לנהיגה",
+            description="נוזלים תא מנוע, גלגלים, אורות",
+        )
+        client = Client.objects.create(name="לקוח")
+        project = Project.objects.create(name="פרויקט", client=client)
+        training = Training.objects.create(project=project, name="אימון")
+        trainee = Trainee.objects.create(full_name="חניך")
+        enrollment = Enrollment.objects.create(training=training, trainee=trainee)
+        form = FeedbackForm.objects.create(training=training, title="משוב")
+        FeedbackFormCriterion.objects.create(form=form, criterion=criterion)
+        instructor = Instructor.objects.create(full_name="מדריך")
+        assignment = FeedbackAssignment.objects.create(form=form, instructor=instructor)
+
+        body = self.client.get(
+            f"/f/{assignment.token}/t/{enrollment.id}/"
+        ).content.decode()
+
+        self.assertIn('class="crit-title">בדיקות מקדימות לנהיגה', body)
+        self.assertIn('class="crit-desc">נוזלים תא מנוע, גלגלים, אורות', body)
 
     def test_new_criteria_can_be_added_at_any_time(self):
         before = Criterion.objects.count()

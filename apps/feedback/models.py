@@ -176,8 +176,15 @@ class FeedbackFormCriterion(models.Model):
         blank=True,
         related_name="form_items",
     )
-    title_snapshot = models.CharField("כותרת (כפי שנשמרה)", max_length=200)
-    description_snapshot = models.TextField("משפט מפרט (כפי שנשמר)", blank=True)
+    title_snapshot = models.CharField(
+        "כותרת", max_length=200, blank=True,
+        help_text="מתמלא לבד מהקריטריון שנבחר. למלא רק כדי לנסח אחרת "
+                  "במשוב הזה בלבד.",
+    )
+    description_snapshot = models.TextField(
+        "פירוט מתחת לכותרת", blank=True,
+        help_text="גם הוא מתמלא לבד מהמאגר.",
+    )
     order = models.PositiveIntegerField("סדר", default=0)
 
     class Meta:
@@ -187,6 +194,21 @@ class FeedbackFormCriterion(models.Model):
 
     def __str__(self) -> str:
         return self.title_snapshot
+
+    def save(self, *args, **kwargs):
+        """
+        ממלא את הנוסח מהמאגר כשהוא לא הוזן.
+
+        בלי זה, קריטריון שנבחר מהמאגר במסך התבנית היה נשמר בלי כותרת
+        ובלי פירוט, והמדריך היה מקבל שורה ריקה. הנוסח נשמר פעם אחת
+        ולא מתעדכן אחר כך, כדי שעריכת המאגר לא תשנה משובים קיימים.
+        """
+        if self.criterion is not None:
+            if not (self.title_snapshot or "").strip():
+                self.title_snapshot = self.criterion.title
+            if not (self.description_snapshot or "").strip():
+                self.description_snapshot = self.criterion.description
+        super().save(*args, **kwargs)
 
     @property
     def full_text(self) -> str:

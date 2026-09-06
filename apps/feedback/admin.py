@@ -57,11 +57,18 @@ class CriterionAdmin(admin.ModelAdmin):
 
 
 class FeedbackFormCriterionInline(admin.TabularInline):
+    """
+    בחירת הקריטריונים שייכנסו למשוב. מספיק לבחור מהמאגר —
+    הכותרת והפירוט מתמלאים לבד בשמירה.
+    """
+
     model = FeedbackFormCriterion
-    extra = 0
+    extra = 3
     autocomplete_fields = ("criterion",)
     fields = ("order", "criterion", "title_snapshot", "description_snapshot")
     ordering = ("order",)
+    verbose_name = "קריטריון במשוב"
+    verbose_name_plural = "קריטריונים במשוב — לבחור מהמאגר ולשמור"
 
 
 def assignment_message(assignment) -> str:
