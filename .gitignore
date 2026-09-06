@@ -14,6 +14,9 @@ staticfiles/
 # סודות
 .env
 
+# קובץ עזר זמני לכתיבת הודעות קומיט
+.commitmsg
+
 # מערכת הפעלה ועורך
 .DS_Store
 Thumbs.db
