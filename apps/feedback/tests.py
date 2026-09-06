@@ -629,6 +629,76 @@ class CriterionBankTests(TestCase):
         self.assertIn('class="crit-title">בדיקות מקדימות לנהיגה', body)
         self.assertIn('class="crit-desc">נוזלים תא מנוע, גלגלים, אורות', body)
 
+    def test_old_rows_are_completed_by_the_backfill(self):
+        """
+        תבניות שנבנו לפני שהמילוי האוטומטי נוסף נשארו עם שדות ריקים.
+        הפקודה משלימה אותן, ורצה בכל העלאה.
+        """
+        from io import StringIO
+
+        from django.core.management import call_command
+
+        criterion = Criterion.objects.create(
+            title="נהיגה בכביש מהיר",
+            description="צפי ותכנון, מיקום נכון בכביש, הימנעות מסכנות",
+        )
+        client = Client.objects.create(name="לקוח")
+        project = Project.objects.create(name="פרויקט", client=client)
+        training = Training.objects.create(project=project, name="אימון")
+        form = FeedbackForm.objects.create(training=training, title="משוב")
+        item = FeedbackFormCriterion.objects.create(form=form, criterion=criterion)
+
+        # לדמות את המצב הישן: נוסח ריק במסד, בלי לעבור דרך השמירה
+        FeedbackFormCriterion.objects.filter(pk=item.pk).update(
+            title_snapshot="", description_snapshot=""
+        )
+
+        call_command("backfill_criteria", stdout=StringIO())
+
+        item.refresh_from_db()
+        self.assertEqual(item.title_snapshot, "נהיגה בכביש מהיר")
+        self.assertEqual(
+            item.description_snapshot, "צפי ותכנון, מיקום נכון בכביש, הימנעות מסכנות"
+        )
+
+    def test_the_backfill_never_overwrites_existing_wording(self):
+        from io import StringIO
+
+        from django.core.management import call_command
+
+        criterion = Criterion.objects.create(title="מהמאגר", description="פירוט מהמאגר")
+        client = Client.objects.create(name="לקוח")
+        project = Project.objects.create(name="פרויקט", client=client)
+        training = Training.objects.create(project=project, name="אימון")
+        form = FeedbackForm.objects.create(training=training, title="משוב")
+        item = FeedbackFormCriterion.objects.create(
+            form=form, criterion=criterion, title_snapshot="נוסח ידני",
+        )
+        FeedbackFormCriterion.objects.filter(pk=item.pk).update(description_snapshot="")
+
+        call_command("backfill_criteria", stdout=StringIO())
+
+        item.refresh_from_db()
+        self.assertEqual(item.title_snapshot, "נוסח ידני")
+        self.assertEqual(item.description_snapshot, "פירוט מהמאגר")
+
+    def test_the_backfill_reports_rows_it_cannot_complete(self):
+        """שורה בלי קישור למאגר — אין מהיכן להשלים, וצריך להגיד את זה."""
+        from io import StringIO
+
+        from django.core.management import call_command
+
+        client = Client.objects.create(name="לקוח")
+        project = Project.objects.create(name="פרויקט", client=client)
+        training = Training.objects.create(project=project, name="אימון")
+        form = FeedbackForm.objects.create(training=training, title="משוב")
+        FeedbackFormCriterion.objects.create(form=form, criterion=None)
+
+        out = StringIO()
+        call_command("backfill_criteria", stdout=out)
+
+        self.assertIn("אינן מקושרות לקריטריון", out.getvalue())
+
     def test_new_criteria_can_be_added_at_any_time(self):
         before = Criterion.objects.count()
         Criterion.objects.create(title="קריטריון חדש לגמרי", description="נוסף תוך כדי עבודה")

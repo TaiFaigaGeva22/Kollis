@@ -27,4 +27,4 @@ RUN python manage.py collectstatic --noinput
 #
 # עובד יחיד עם ארבעה חוטים — צריכת זיכרון נמוכה, ומספיק בהחלט
 # לחמישה משתמשים. Chromium נטען רק כשמפיקים PDF.
-CMD ["sh", "-c", "python manage.py migrate --noinput && python manage.py seed_kollis && python manage.py bootstrap_admin && exec gunicorn config.wsgi:application --bind 0.0.0.0:${PORT:-10000} --worker-class gthread --workers 1 --threads 4 --timeout 120 --access-logfile -"]
+CMD ["sh", "-c", "python manage.py migrate --noinput && python manage.py seed_kollis && python manage.py backfill_criteria && python manage.py bootstrap_admin && exec gunicorn config.wsgi:application --bind 0.0.0.0:${PORT:-10000} --worker-class gthread --workers 1 --threads 4 --timeout 120 --access-logfile -"]
