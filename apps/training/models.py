@@ -411,6 +411,10 @@ class Enrollment(TimeStampedModel):
         help_text="נכנס לטבלת «ציוני מבחנים» בסיכום ולשורת «מבחן עיוני מסכם» במשוב.",
     )
     certificate_issued_at = models.DateTimeField("תעודה הונפקה", null=True, blank=True)
+    added_via_link = models.BooleanField(
+        "נוסף על ידי המדריך", default=False,
+        help_text="החניך הוזן מתוך קישור המשוב ולא על ידי מרכז התפעול.",
+    )
     notes = models.TextField("הערות", blank=True)
 
     class Meta:

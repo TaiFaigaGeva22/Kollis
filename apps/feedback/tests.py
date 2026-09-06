@@ -277,6 +277,135 @@ class FeedbackFlowTests(TestCase):
         self.assertNotEqual(response.ratings.first().score, 1)
 
 
+class InstructorAddsTraineesTests(FeedbackFlowTests):
+    """
+    תשובה 4.1 — רשימת החניכים מגיעה לפעמים רק בבוקר האימון, ולכן המדריך
+    יכול להזין אותה בעצמו מתוך הקישור.
+    """
+
+    def setUp(self):
+        super().setUp()
+        self.form.instructor_adds_trainees = True
+        self.form.save()
+
+    def test_the_add_form_is_hidden_unless_enabled(self):
+        self.form.instructor_adds_trainees = False
+        self.form.save()
+
+        body = self.client.get(f"/f/{self.token}/").content.decode()
+
+        self.assertNotIn("הוספת חניך", body)
+
+    def test_the_add_form_appears_when_enabled(self):
+        body = self.client.get(f"/f/{self.token}/").content.decode()
+
+        self.assertIn("הוספת חניך", body)
+
+    def test_instructor_adds_a_trainee(self):
+        before = self.training.enrollments.count()
+
+        self.client.post(f"/f/{self.token}/add/", {
+            "full_name": "דני לוי", "organization": "רשות העתיקות",
+        })
+
+        self.assertEqual(self.training.enrollments.count(), before + 1)
+        enrollment = self.training.enrollments.get(trainee__full_name="דני לוי")
+        self.assertTrue(enrollment.added_via_link)
+        self.assertEqual(enrollment.trainee.organization, "רשות העתיקות")
+
+    def test_added_trainee_can_be_given_feedback(self):
+        self.client.post(f"/f/{self.token}/add/", {"full_name": "דני לוי"})
+        enrollment = self.training.enrollments.get(trainee__full_name="דני לוי")
+
+        page = self.client.get(f"/f/{self.token}/t/{enrollment.id}/")
+
+        self.assertEqual(page.status_code, 200)
+        self.assertIn("דני לוי", page.content.decode())
+
+    def test_an_existing_trainee_is_reused_so_history_survives(self):
+        """
+        אותו אדם שחוזר לאימון נוסף חייב להתחבר לרשומה הקיימת שלו,
+        אחרת ההיסטוריה שלו (דרישה 4.4) נשברת לשתי רשומות נפרדות.
+        """
+        existing = Trainee.objects.create(
+            full_name="חוזר שוב", organization="רכבת ישראל"
+        )
+
+        self.client.post(f"/f/{self.token}/add/", {
+            "full_name": "חוזר שוב", "organization": "רכבת ישראל",
+        })
+
+        self.assertEqual(Trainee.objects.filter(full_name="חוזר שוב").count(), 1)
+        self.assertTrue(existing.enrollments.filter(training=self.training).exists())
+
+    def test_matching_ignores_case_and_extra_spaces(self):
+        Trainee.objects.create(full_name="דנה כהן", organization="תע״ש")
+
+        self.client.post(f"/f/{self.token}/add/", {
+            "full_name": "  דנה   כהן  ", "organization": "תע״ש",
+        })
+
+        self.assertEqual(Trainee.objects.filter(full_name="דנה כהן").count(), 1)
+
+    def test_the_same_trainee_cannot_be_added_twice(self):
+        self.client.post(f"/f/{self.token}/add/", {"full_name": "דני לוי"})
+        before = self.training.enrollments.count()
+
+        self.client.post(f"/f/{self.token}/add/", {"full_name": "דני לוי"})
+
+        self.assertEqual(self.training.enrollments.count(), before)
+
+    def test_a_blank_name_is_rejected(self):
+        before = self.training.enrollments.count()
+
+        self.client.post(f"/f/{self.token}/add/", {"full_name": "   "})
+
+        self.assertEqual(self.training.enrollments.count(), before)
+
+    def test_adding_is_refused_when_the_setting_is_off(self):
+        self.form.instructor_adds_trainees = False
+        self.form.save()
+        before = self.training.enrollments.count()
+
+        self.client.post(f"/f/{self.token}/add/", {"full_name": "לא אמור להיכנס"})
+
+        self.assertEqual(self.training.enrollments.count(), before)
+
+    # -- הסרה ----------------------------------------------------
+
+    def test_instructor_can_remove_a_trainee_they_added(self):
+        self.client.post(f"/f/{self.token}/add/", {"full_name": "טעות בהקלדה"})
+        enrollment = self.training.enrollments.get(trainee__full_name="טעות בהקלדה")
+
+        self.client.post(f"/f/{self.token}/t/{enrollment.id}/remove/")
+
+        self.assertFalse(
+            self.training.enrollments.filter(pk=enrollment.pk).exists()
+        )
+
+    def test_the_ops_list_cannot_be_removed_by_the_instructor(self):
+        enrollment = self.training.enrollments.filter(added_via_link=False).first()
+
+        self.client.post(f"/f/{self.token}/t/{enrollment.id}/remove/")
+
+        self.assertTrue(self.training.enrollments.filter(pk=enrollment.pk).exists())
+
+    def test_a_trainee_with_submitted_feedback_cannot_be_removed(self):
+        self.client.post(f"/f/{self.token}/add/", {"full_name": "כבר הוגש"})
+        enrollment = self.training.enrollments.get(trainee__full_name="כבר הוגש")
+        self.client.post(
+            f"/f/{self.token}/t/{enrollment.id}/", self._valid_payload()
+        )
+        response = FeedbackResponse.objects.get(
+            assignment=self.assignment, enrollment=enrollment
+        )
+        response.submit()
+
+        self.client.post(f"/f/{self.token}/t/{enrollment.id}/remove/")
+
+        self.assertTrue(self.training.enrollments.filter(pk=enrollment.pk).exists())
+
+
 class SummaryAggregationTests(TestCase):
     """תשובה 5.9 — הממוצע הקבוצתי לכל קריטריון, שהוורד הקיים לא נותן."""
 

@@ -30,22 +30,52 @@
   <p class="hint">לחיצה על שם פותחת את המשוב שלו.</p>
 
   {% for row in rows %}
-    <a class="trainee-row" href="{% url 'feedback:fill' assignment.token row.enrollment.id %}">
-      <span class="name">
+    <div class="trainee-row">
+      <a class="name" href="{% url 'feedback:fill' assignment.token row.enrollment.id %}">
         {{ row.trainee.full_name }}
         {% if row.trainee.organization %}<span class="org">{{ row.trainee.organization }}</span>{% endif %}
-      </span>
+      </a>
       <span class="state state-{{ row.state }}">
         {% if row.state == 'submitted' %}הוגש
         {% elif row.state == 'ready' %}מוכן
         {% elif row.state == 'draft' %}חסר {{ row.missing_count }}
         {% else %}לא התחיל{% endif %}
       </span>
-    </a>
+      {% if can_add_trainees and row.enrollment.added_via_link and row.state != 'submitted' %}
+        <form method="post" action="{% url 'feedback:remove_trainee' assignment.token row.enrollment.id %}"
+              onsubmit="return confirm('להסיר את {{ row.trainee.full_name|escapejs }} מהרשימה?')">
+          {% csrf_token %}
+          <button type="submit" class="row-remove" title="הסרה">✕</button>
+        </form>
+      {% endif %}
+    </div>
   {% empty %}
-    <p class="hint">עדיין לא הוזנה רשימת חניכים לאימון הזה. פנה למרכז התפעול.</p>
+    <p class="hint">
+      {% if can_add_trainees %}
+        עדיין אין חניכים ברשימה. אפשר להוסיף אותם למטה.
+      {% else %}
+        עדיין לא הוזנה רשימת חניכים לאימון הזה. פנה למרכז התפעול.
+      {% endif %}
+    </p>
   {% endfor %}
 </div>
+
+{% if can_add_trainees %}
+<div class="card">
+  <h3>הוספת חניך</h3>
+  <p class="hint">אם חניך לא מופיע ברשימה — אפשר להזין אותו כאן.</p>
+  <form method="post" action="{% url 'feedback:add_trainee' assignment.token %}">
+    {% csrf_token %}
+    <label class="field" for="full_name">שם מלא <span class="required">*</span></label>
+    <input type="text" id="full_name" name="full_name" required autocomplete="off"
+           placeholder="שם פרטי ושם משפחה">
+    <label class="field" for="organization">יחידה / ארגון</label>
+    <input type="text" id="organization" name="organization" autocomplete="off"
+           placeholder="לא חובה">
+    <button type="submit" class="btn btn-block" style="margin-top:12px">הוספה לרשימה</button>
+  </form>
+</div>
+{% endif %}
 
 <footer>המשוב נשמר תוך כדי. אפשר לעצור ולחזור מאותו קישור.</footer>
 

@@ -68,11 +68,20 @@ a{color:var(--green-2)}
 /* --- רשימת חניכים --- */
 .trainee-row{
   display:flex; align-items:center; gap:12px; padding:14px 4px;
-  border-bottom:1px solid var(--line-2); text-decoration:none; color:inherit;
+  border-bottom:1px solid var(--line-2); color:inherit;
 }
 .trainee-row:last-child{border-bottom:none}
-.trainee-row .name{flex:1; font-weight:600}
+.trainee-row .name{
+  flex:1; font-weight:600; text-decoration:none; color:inherit;
+  min-height:44px; display:flex; flex-direction:column; justify-content:center;
+}
 .trainee-row .org{display:block; font-weight:400; font-size:13.5px; color:var(--ink-3)}
+.trainee-row form{margin:0; display:flex}
+.row-remove{
+  border:1px solid var(--line); background:var(--surface-2); color:var(--ink-3);
+  border-radius:8px; width:34px; height:34px; font-size:14px; cursor:pointer; flex:none;
+}
+.row-remove:hover{border-color:var(--alert); color:var(--alert)}
 .state{font-size:12.5px; font-weight:700; padding:4px 10px; border-radius:99px; white-space:nowrap}
 .state-not_started{background:var(--surface-2); color:var(--ink-3); border:1px solid var(--line)}
 .state-draft{background:var(--amber-soft); color:var(--amber)}

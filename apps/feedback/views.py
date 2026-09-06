@@ -6,13 +6,13 @@
 """
 
 from django.contrib import messages
-from django.db import transaction
+from django.db import models, transaction
 from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 
 from apps.core.models import AuditAction, AuditLog
-from apps.training.models import Enrollment
+from apps.training.models import Enrollment, Trainee
 
 from .models import (
     MIN_NOTES_PER_TYPE,
@@ -51,6 +51,90 @@ def _get_or_create_response(assignment, enrollment) -> FeedbackResponse:
 
 
 # ---------------------------------------------------------------- מסכים
+
+def add_trainee(request, token):
+    """
+    הזנת חניך על ידי המדריך מתוך הקישור.
+
+    פתוח רק כשהתבנית מסומנת לכך. חניך ששמו והיחידה שלו כבר קיימים
+    משויך לרשומה הקיימת — אחרת כל אימון היה יוצר כפילות, וההיסטוריה
+    של החניך (דרישה 4.4) הייתה נשברת.
+    """
+    assignment = _get_assignment(token)
+    form = assignment.form
+    training = form.training
+
+    if not form.instructor_adds_trainees or request.method != "POST":
+        return redirect("feedback:overview", token=token)
+
+    full_name = " ".join(request.POST.get("full_name", "").split())
+    organization = " ".join(request.POST.get("organization", "").split())
+
+    if not full_name:
+        messages.error(request, "צריך להזין שם מלא.")
+        return redirect("feedback:overview", token=token)
+
+    trainee = Trainee.objects.filter(
+        full_name__iexact=full_name, organization__iexact=organization
+    ).first()
+    if trainee is None:
+        trainee = Trainee.objects.create(
+            full_name=full_name, organization=organization, country=training.project.country
+        )
+
+    if Enrollment.objects.filter(training=training, trainee=trainee).exists():
+        messages.error(request, f"{full_name} כבר ברשימה.")
+        return redirect("feedback:overview", token=token)
+
+    next_serial = (
+        training.enrollments.aggregate(models.Max("serial"))["serial__max"] or 0
+    ) + 1
+    Enrollment.objects.create(
+        training=training, trainee=trainee, serial=next_serial, added_via_link=True
+    )
+
+    AuditLog.record(
+        actor=None,
+        action=AuditAction.CREATE,
+        obj=trainee,
+        note=f"נוסף לאימון «{training.name}» על ידי המדריך "
+             f"{assignment.instructor.full_name} דרך קישור המשוב",
+    )
+    messages.success(request, f"{full_name} נוסף לרשימה.")
+    return redirect("feedback:overview", token=token)
+
+
+def remove_trainee(request, token, enrollment_id):
+    """
+    הסרת חניך שהמדריך הוסיף בטעות. אפשרית רק כל עוד המשוב עליו לא הוגש,
+    ורק לחניך שהמדריך עצמו הוסיף — לא לרשימה שהגיעה ממרכז התפעול.
+    """
+    assignment = _get_assignment(token)
+    if request.method != "POST":
+        return redirect("feedback:overview", token=token)
+
+    enrollment = get_object_or_404(
+        Enrollment, pk=enrollment_id, training=assignment.form.training
+    )
+
+    if not enrollment.added_via_link:
+        messages.error(request, "אפשר להסיר רק חניך שהוזן מכאן.")
+        return redirect("feedback:overview", token=token)
+
+    submitted = FeedbackResponse.objects.filter(
+        enrollment=enrollment, assignment=assignment
+    ).exclude(status=ResponseStatus.DRAFT).exists()
+    if submitted:
+        messages.error(request, "המשוב על החניך הזה כבר הוגש ולכן אי אפשר להסיר אותו.")
+        return redirect("feedback:overview", token=token)
+
+    name = enrollment.trainee.full_name
+    FeedbackResponse.objects.filter(enrollment=enrollment, assignment=assignment).delete()
+    enrollment.delete()
+
+    messages.success(request, f"{name} הוסר מהרשימה.")
+    return redirect("feedback:overview", token=token)
+
 
 def overview(request, token):
     """מסך הפתיחה: פרטי האימון ורשימת החניכים למילוי."""
@@ -91,6 +175,7 @@ def overview(request, token):
         "rows": rows,
         "all_ready": all_ready,
         "already_submitted": already_submitted,
+        "can_add_trainees": form.instructor_adds_trainees and not already_submitted,
     })
 
 

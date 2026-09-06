@@ -150,6 +150,11 @@ class FeedbackFormAdmin(admin.ModelAdmin):
     fieldsets = (
         (None, {"fields": ("training", "title", "status")}),
         ("תוכן הטופס", {"fields": ("vehicle_type", "include_exam_score", "notes_to_instructor")}),
+        ("רשימת החניכים", {
+            "fields": ("instructor_adds_trainees",),
+            "description": "אם רשימת החניכים לא מוכנה מראש — אפשר לתת למדריך "
+                           "להזין אותה בעצמו מתוך הקישור.",
+        }),
     )
 
     @admin.display(description="קריטריונים")
