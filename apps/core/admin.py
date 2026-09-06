@@ -1,7 +1,7 @@
 from django.contrib import admin
 from django.contrib.auth.admin import UserAdmin as BaseUserAdmin
 
-from .models import AuditLog, User
+from .models import AuditLog, CompanyProfile, User
 
 admin.site.site_header = "מערכת קוליס"
 admin.site.site_title = "קוליס"
@@ -42,6 +42,29 @@ class UserAdmin(BaseUserAdmin):
                            "חישובי שכר. ברירת המחדל היא ללא.",
         }),
     )
+
+
+@admin.register(CompanyProfile)
+class CompanyProfileAdmin(admin.ModelAdmin):
+    """
+    נייר המכתבים — מה מופיע בראש כל מסמך שיוצא ללקוח ובתחתיתו.
+    רשומה אחת בלבד.
+    """
+
+    fieldsets = (
+        (None, {"fields": ("legal_name",)}),
+        ("הכותרת התחתונה במסמכים", {
+            "fields": ("contact_name", "phone", "email", "website"),
+            "description": "שדה שיישאר ריק פשוט לא יופיע.",
+        }),
+        ("מראה", {"fields": ("logo", "show_watermark")}),
+    )
+
+    def has_add_permission(self, request):
+        return not CompanyProfile.objects.exists()
+
+    def has_delete_permission(self, request, obj=None):
+        return False
 
 
 @admin.register(AuditLog)

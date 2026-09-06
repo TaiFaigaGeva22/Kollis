@@ -294,6 +294,97 @@ class AdminRenderingTests(DocumentFixture):
         self.assertContains(page, assignment.token)
 
 
+class LetterheadTests(DocumentFixture):
+    """
+    נייר המכתבים — לוגו בראש כל מסמך, ופרטי קשר בתחתיתו.
+    הפרטים נשמרים במסד ולא בקוד, כדי שאפשר יהיה לשנות טלפון מהמערכת.
+    """
+
+    def _feedback_body(self):
+        return self.client.get(
+            f"/docs/feedback/{self.response.pk}/"
+        ).content.decode()
+
+    def test_contact_details_appear_at_the_foot_of_the_document(self):
+        body = self._feedback_body()
+
+        self.assertIn("Idan Vosco", body)
+        self.assertIn("+972-52-596-4055", body)
+        self.assertIn("office@kollis.co.il", body)
+        self.assertIn("www.kollis.co.il", body)
+
+    def test_the_logo_appears_at_the_head(self):
+        body = self._feedback_body()
+
+        self.assertIn("brand/kollis-logo.svg", body)
+
+    def test_the_same_letterhead_is_on_the_summary(self):
+        body = self.client.get(
+            f"/docs/summary/{self.summary.pk}/"
+        ).content.decode()
+
+        self.assertIn("office@kollis.co.il", body)
+        self.assertIn("brand/kollis-logo.svg", body)
+
+    def test_editing_the_details_changes_every_document(self):
+        from .models import CompanyProfile
+
+        profile = CompanyProfile.get()
+        profile.phone = "+972-50-000-0000"
+        profile.contact_name = "שם אחר"
+        profile.save()
+
+        body = self._feedback_body()
+
+        self.assertIn("+972-50-000-0000", body)
+        self.assertIn("שם אחר", body)
+        self.assertNotIn("+972-52-596-4055", body)
+
+    def test_an_empty_field_is_left_out_rather_than_printed_blank(self):
+        from .models import CompanyProfile
+
+        profile = CompanyProfile.get()
+        profile.website = ""
+        profile.save()
+
+        body = self._feedback_body()
+
+        self.assertNotIn("www.kollis.co.il", body)
+        self.assertIn("office@kollis.co.il", body)
+
+    def test_the_watermark_is_shown_by_default(self):
+        self.assertIn('class="sheet-mark"', self._feedback_body())
+
+    def test_the_watermark_can_be_switched_off(self):
+        from .models import CompanyProfile
+
+        profile = CompanyProfile.get()
+        profile.show_watermark = False
+        profile.save()
+
+        body = self._feedback_body()
+
+        # השם מופיע גם בגיליון העיצוב, ולכן נבדק האלמנט עצמו
+        self.assertNotIn('class="sheet-mark"', body)
+
+    def test_only_one_letterhead_record_can_exist(self):
+        from .models import CompanyProfile
+
+        CompanyProfile.get()
+        CompanyProfile.objects.create(legal_name="ניסיון לשנייה")
+
+        self.assertEqual(CompanyProfile.objects.count(), 1)
+        self.assertEqual(CompanyProfile.get().legal_name, "ניסיון לשנייה")
+
+    def test_the_letterhead_cannot_be_deleted(self):
+        from .models import CompanyProfile
+
+        profile = CompanyProfile.get()
+        profile.delete()
+
+        self.assertEqual(CompanyProfile.objects.count(), 1)
+
+
 class SendLinkTests(DocumentFixture):
     """כפתורי השליחה למדריך — וואטסאפ ומייל, בלי הגדרת שרת."""
 

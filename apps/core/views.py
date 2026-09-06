@@ -22,6 +22,20 @@ from .models import AuditAction, AuditLog
 from .pdf import PdfEngineUnavailable, render_pdf, safe_filename
 
 
+def _letterhead() -> dict:
+    """נייר המכתבים — נוסף לכל מסמך שיוצא ללקוח."""
+    from django.contrib.staticfiles.storage import staticfiles_storage
+
+    from .models import CompanyProfile
+
+    company = CompanyProfile.get()
+    logo_url = (
+        company.logo.url if company.logo
+        else staticfiles_storage.url("brand/kollis-logo.svg")
+    )
+    return {"company": company, "logo_url": logo_url}
+
+
 def _pdf_response(pdf_bytes: bytes, filename: str) -> HttpResponse:
     response = HttpResponse(pdf_bytes, content_type="application/pdf")
     quoted = iri_to_uri(f"{filename}.pdf")
@@ -41,6 +55,7 @@ def _engine_error(exc: PdfEngineUnavailable) -> HttpResponse:
 
 def _feedback_context(response: FeedbackResponse, *, preview: bool) -> dict:
     return {
+        **_letterhead(),
         "response": response,
         "form": response.assignment.form,
         "training": response.enrollment.training,
@@ -99,6 +114,7 @@ def feedback_pdf(request, pk):
 
 def _summary_context(summary: TrainingSummary, *, preview: bool) -> dict:
     return {
+        **_letterhead(),
         "summary": summary,
         "training": summary.training,
         "client": summary.client,
