@@ -21,6 +21,7 @@
 }
 
 :root{
+  --mark:url("{{ watermark_data_uri }}");
   --green:#122118;
   --sage:#A4C69D;
   --ink:#1A231D;
@@ -44,33 +45,16 @@ body{
 
 /* ---------- נייר המכתבים ---------- */
 
-.sheet-head{
-  position:fixed;
-  top:-27mm; inset-inline:0;
-  text-align:center;
-}
-.sheet-head img{ height:13mm; width:auto }
-
 /*
-  הסמל הדהוי חייב לשבת מתחת לתוכן אך מעל רקע העמוד. z-index שלילי היה
-  מסתיר אותו מאחורי רקע הגוף, ולכן התוכן הוא זה שמורם מעליו.
+  בהדפסה הכותרות מגיעות ממנוע ההדפסה עצמו ולא מכאן, כדי שיחזרו בכל
+  עמוד. אלמנט position:fixed מצויר פעם אחת בלבד ונעלם מהעמוד השני.
+  מה שמוגדר כאן משמש רק לתצוגה המקדימה במסך.
+
+  הסמל הדהוי הוא רקע חוזר בגובה עמוד תוכן אחד, ולכן נופל באותו מקום
+  בכל עמוד.
 */
-.sheet-mark{
-  position:fixed;
-  top:50%; inset-inline-start:50%;
-  transform:translate(50%,-50%);
-  width:120mm; height:auto;
-  opacity:.05;
-  z-index:0;
-}
+.doc-body{ position:relative }
 
-.doc-body{ position:relative; z-index:1 }
-
-.sheet-foot{
-  position:fixed;
-  bottom:-20mm; inset-inline:0;
-  z-index:2;
-}
 .sheet-foot .rule{
   border-top:.4mm solid var(--sage);
   margin-bottom:3mm;
@@ -155,26 +139,47 @@ ul.notes li{ margin-bottom:4pt; break-inside:avoid }
 }
 .preview-bar a{ color:var(--sage); font-weight:600 }
 
+/* -- תצוגה מקדימה במסך: מדמה את העמוד המודפס -- */
 @media screen{
   body{ background:#e9e9e9 }
   .paper{
     width:210mm; min-height:297mm;
-    margin:0 auto 24px; padding:34mm 16mm 28mm;
+    margin:0 auto 24px; padding:32mm 16mm 26mm;
     background:#fff; position:relative;
     box-shadow:0 4px 24px rgba(0,0,0,.18);
   }
-  .sheet-head{ position:absolute; top:10mm }
-  .sheet-foot{ position:absolute; bottom:10mm; inset-inline:16mm }
-  .sheet-mark{ position:absolute }
+  .sheet-head{ position:absolute; top:10mm; inset-inline:16mm; text-align:center }
+  .sheet-head img{ height:13mm; width:auto }
+  .sheet-foot{ position:absolute; bottom:8mm; inset-inline:16mm }
+  .paper.with-mark{
+    background-image:var(--mark);
+    background-repeat:no-repeat;
+    background-position:center center;
+    background-size:178mm 235.3mm;
+  }
 }
 
+/* -- הדפסה: הכותרות מגיעות ממנוע ההדפסה, כאן רק הרקע -- */
 @media print{
-  .preview-bar{ display:none }
+  .preview-bar, .sheet-head, .sheet-foot{ display:none }
   .paper{ padding:0; width:auto; min-height:0; box-shadow:none }
+  /*
+    האריח בגובה תיבת התוכן בדיוק, ולכן חוזר פעם אחת לכל עמוד ונופל
+    באותו מקום. שתי חלופות נבדקו ונפסלו: background-attachment:fixed
+    אינו מצויר כלל בהדפסה, ורקע על תגית ה-html נעלם גם הוא.
+  */
+  body.with-mark{
+    background-image:var(--mark);
+    background-repeat:repeat-y;
+    background-position:center top;
+    background-size:178mm 235.3mm;
+    -webkit-print-color-adjust:exact;
+    print-color-adjust:exact;
+  }
 }
 </style>
 </head>
-<body>
+<body class="{% if company.show_watermark %}with-mark{% endif %}">
 
 {% if preview %}
 <div class="preview-bar">
@@ -183,15 +188,13 @@ ul.notes li{ margin-bottom:4pt; break-inside:avoid }
 </div>
 {% endif %}
 
-<div class="paper">
+<div class="paper {% if company.show_watermark %}with-mark{% endif %}">
 
+  {# הכותרות כאן משמשות לתצוגה במסך בלבד. בהדפסה הן מגיעות ממנוע
+     ההדפסה, כדי שיחזרו בכל עמוד. #}
   <div class="sheet-head">
     {% if logo_url %}<img src="{{ logo_url }}" alt="">{% endif %}
   </div>
-
-  {% if company.show_watermark and watermark_url %}
-    <img class="sheet-mark" src="{{ watermark_url }}" alt="">
-  {% endif %}
 
   <div class="doc-body">
     {% block content %}{% endblock %}

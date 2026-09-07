@@ -19,7 +19,7 @@ from apps.feedback.models import FeedbackResponse, NoteType
 from apps.summaries.models import TrainingSummary
 
 from .models import AuditAction, AuditLog
-from .pdf import PdfEngineUnavailable, render_pdf, safe_filename
+from .pdf import PdfEngineUnavailable, render_pdf, safe_filename, static_data_uri
 
 
 def _letterhead() -> dict:
@@ -33,16 +33,13 @@ def _letterhead() -> dict:
         company.logo.url if company.logo
         else staticfiles_storage.url("brand/kollis-logo.svg")
     )
-    # ברקע מופיע הגלובוס בלבד, כמו בנייר המכתבים. אם הוגדר לוגו משלכם —
-    # הוא ישמש גם לרקע, כי אין לנו ממנו גרסת סמל נפרדת.
-    watermark_url = (
-        company.logo.url if company.logo
-        else staticfiles_storage.url("brand/kollis-globe.svg")
-    )
     return {
         "company": company,
         "logo_url": logo_url,
-        "watermark_url": watermark_url,
+        # תבניות הכותרות של מנוע ההדפסה אינן פותרות כתובות יחסיות,
+        # ולכן הלוגו והסמל מוטמעים בתוכן.
+        "logo_data_uri": static_data_uri("brand/kollis-logo.svg"),
+        "watermark_data_uri": static_data_uri("brand/kollis-watermark.svg"),
     }
 
 
@@ -235,6 +232,7 @@ def certificate_pdf(request, pk):
             "documents/certificate.html",
             _certificate_context(enrollment, preview=False),
             landscape=True,
+            letterhead=False,   # התעודה מעצבת את עצמה במלואה
         )
     except PdfEngineUnavailable as exc:
         return _engine_error(exc)

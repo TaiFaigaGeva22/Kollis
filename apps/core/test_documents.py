@@ -389,7 +389,8 @@ class LetterheadTests(DocumentFixture):
         self.assertIn("office@kollis.co.il", body)
 
     def test_the_watermark_is_shown_by_default(self):
-        self.assertIn('class="sheet-mark"', self._feedback_body())
+        # השם מופיע גם בגיליון העיצוב, ולכן נבדקת התגית עצמה
+        self.assertIn('<body class="with-mark"', self._feedback_body())
 
     def test_the_watermark_can_be_switched_off(self):
         from .models import CompanyProfile
@@ -400,8 +401,7 @@ class LetterheadTests(DocumentFixture):
 
         body = self._feedback_body()
 
-        # השם מופיע גם בגיליון העיצוב, ולכן נבדק האלמנט עצמו
-        self.assertNotIn('class="sheet-mark"', body)
+        self.assertNotIn('<body class="with-mark"', body)
 
     def test_only_one_letterhead_record_can_exist(self):
         from .models import CompanyProfile
@@ -532,6 +532,67 @@ class AdminEscapingTests(DocumentFixture):
 
         self.assertEqual(page.status_code, 200)
         self.assertNotIn("<script>alert", page.content.decode())
+
+
+class MultiPageLetterheadTests(DocumentFixture):
+    """
+    נייר המכתבים חייב לחזור בכל עמוד.
+
+    זה נשבר פעם אחת: הכותרות הוגדרו position:fixed, מנוע ההדפסה צייר
+    אותן פעם אחת בלבד, והעמוד השני יצא כמעט ריק. בתצוגה במסך זה נראה
+    תקין לגמרי, ולכן רק בדיקה על ה-PDF עצמו תופסת את זה.
+    """
+
+    def setUp(self):
+        super().setUp()
+        # מספיק תוכן כדי לחצות עמודים
+        long_comment = "פירוט מילולי ארוך במיוחד. " * 25
+        for number in range(3, 16):
+            criterion = Criterion.objects.create(title=f"קריטריון {number}", order=number)
+            item = self.form.add_criterion(criterion, order=number)
+            self.response.ratings.create(
+                form_criterion=item, score=4, comment=long_comment
+            )
+
+    def _pdf_pages(self, url):
+        try:
+            from playwright.sync_api import sync_playwright  # noqa: F401
+        except ImportError:
+            self.skipTest("Playwright אינו מותקן")
+        try:
+            from pypdf import PdfReader
+        except ImportError:
+            self.skipTest("pypdf אינו מותקן")
+
+        import io
+
+        page = self.client.get(url)
+        self.assertEqual(page.status_code, 200)
+        reader = PdfReader(io.BytesIO(page.content))
+        return [(p.extract_text() or "") for p in reader.pages]
+
+    def test_the_document_really_spans_more_than_one_page(self):
+        pages = self._pdf_pages(f"/docs/feedback/{self.response.pk}/pdf/")
+
+        self.assertGreater(len(pages), 1)
+
+    def test_the_contact_footer_appears_on_every_page(self):
+        pages = self._pdf_pages(f"/docs/feedback/{self.response.pk}/pdf/")
+
+        for number, text in enumerate(pages, start=1):
+            with self.subTest(page=number):
+                self.assertIn("office@kollis.co.il", text)
+                self.assertIn("Idan Vosco", text)
+
+    def test_no_page_is_left_empty(self):
+        """עמוד עם כותרות בלבד ובלי תוכן הוא הסימן של התקלה הקודמת."""
+        pages = self._pdf_pages(f"/docs/feedback/{self.response.pk}/pdf/")
+
+        for number, text in enumerate(pages, start=1):
+            stripped = text.replace("office@kollis.co.il", "").replace("Idan Vosco", "")
+            stripped = stripped.replace("www.kollis.co.il", "")
+            with self.subTest(page=number):
+                self.assertGreater(len(stripped.strip()), 40)
 
 
 class FilenameTests(TestCase):

@@ -1,0 +1,22 @@
+{% comment %}
+הכותרת התחתונה של נייר המכתבים — חוזרת בכל עמוד.
+כל העיצוב מוטבע בשורה, מאותה סיבה שמוסברת בכותרת העליונה.
+{% endcomment %}
+<div style="width:100%;margin:0;padding:0 16mm;box-sizing:border-box;
+            font-family:Arial,'Segoe UI',sans-serif;font-size:8pt;color:#1A231D;
+            -webkit-print-color-adjust:exact;">
+  <div style="border-top:0.4mm solid #A4C69D;margin-bottom:2mm;"></div>
+  <table style="width:100%;border-collapse:collapse;direction:ltr;">
+    <tr>
+      {% for kind, value in company.contact_items %}
+        <td style="padding:0;text-align:{% if forloop.first %}left{% elif forloop.last %}right{% else %}center{% endif %};
+                   white-space:nowrap;{% if kind == 'name' %}font-weight:bold;{% endif %}">
+          {% if kind == 'phone' %}<span style="color:#A4C69D;">&#9742;</span>
+          {% elif kind == 'email' %}<span style="color:#A4C69D;">&#9993;</span>
+          {% elif kind == 'web' %}<span style="color:#A4C69D;">&#9737;</span>{% endif %}
+          {{ value }}
+        </td>
+      {% endfor %}
+    </tr>
+  </table>
+</div>

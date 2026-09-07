@@ -1,0 +1,13 @@
+{% comment %}
+הכותרת העליונה של נייר המכתבים.
+
+נמסרת למנוע ההדפסה כתבנית כותרת, ולכן היא חוזרת בכל עמוד. תבנית כזאת
+אינה יורשת את עיצוב המסמך ואינה יודעת לפתור כתובות יחסיות — ולכן כל
+העיצוב כאן מוטבע בשורה, והלוגו מוטמע כמחרוזת data.
+{% endcomment %}
+<div style="width:100%;margin:0;padding:0 16mm;box-sizing:border-box;
+            text-align:center;-webkit-print-color-adjust:exact;">
+  {% if logo_data_uri %}
+    <img src="{{ logo_data_uri }}" style="height:13mm;width:auto;display:inline-block;">
+  {% endif %}
+</div>

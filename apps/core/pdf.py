@@ -1,28 +1,64 @@
 """
 הפקת PDF ממסמכי HTML.
 
-המנוע הוא Chromium דרך Playwright — אותו מנוע רינדור של הדפדפן. הבחירה הזאת
-נעשתה כי עברית ו-RTL חייבים לצאת מדויקים, וספריות PDF קלות יותר
-(WeasyPrint, xhtml2pdf) או שאינן נתמכות ב-Windows או שמעוותות טקסט דו-כיווני.
+המנוע הוא Chromium דרך Playwright — אותו מנוע רינדור של הדפדפן. הבחירה
+הזאת נעשתה כי עברית ו-RTL חייבים לצאת מדויקים, וספריות PDF קלות יותר
+(WeasyPrint, xhtml2pdf) או שאינן נתמכות ב-Windows או שמעוותות טקסט
+דו-כיווני.
 
-המסמכים עצמם הם תבניות HTML רגילות תחת templates/documents/ — אפשר לפתוח
-אותן בדפדפן כדי לראות בדיוק מה ייצא ל-PDF.
+נייר המכתבים נמסר למנוע דרך מנגנון הכותרות המובנה שלו ולא כאלמנטים
+בעמוד. אלמנט position:fixed מצויר פעם אחת בלבד, ולכן במסמך רב-עמודים
+הוא נעלם מהעמוד השני ואילך — מה שקרה כאן בפועל.
 """
 
 from __future__ import annotations
 
+import base64
+from functools import lru_cache
+from pathlib import Path
+
+from django.contrib.staticfiles import finders
 from django.template.loader import render_to_string
 
-# שוליים בהתאם למסמכי הוורד הקיימים של החברה
-PAGE_MARGINS = {"top": "18mm", "bottom": "18mm", "left": "16mm", "right": "16mm"}
+# שוליים בהתאם למסמכי הוורד הקיימים של החברה, עם מקום לכותרות
+PAGE_MARGINS = {"top": "32mm", "bottom": "26mm", "left": "16mm", "right": "16mm"}
+LANDSCAPE_MARGINS = {"top": "0", "bottom": "0", "left": "0", "right": "0"}
 
 
 class PdfEngineUnavailable(RuntimeError):
     """Playwright או Chromium אינם מותקנים."""
 
 
-def html_to_pdf(html: str, *, landscape: bool = False) -> bytes:
-    """ממיר מחרוזת HTML ל-PDF בגודל A4. התעודה מודפסת לרוחב."""
+@lru_cache(maxsize=8)
+def static_data_uri(path: str) -> str:
+    """
+    קובץ סטטי כמחרוזת data.
+
+    תבניות הכותרות של מנוע ההדפסה אינן יודעות לפתור כתובות יחסיות,
+    ולכן הלוגו חייב להיות מוטמע בתוכן.
+    """
+    found = finders.find(path)
+    if not found:
+        return ""
+    raw = Path(found).read_bytes()
+    suffix = Path(found).suffix.lower()
+    media_type = {
+        ".svg": "image/svg+xml",
+        ".png": "image/png",
+        ".jpg": "image/jpeg",
+        ".jpeg": "image/jpeg",
+    }.get(suffix, "application/octet-stream")
+    return f"data:{media_type};base64,{base64.b64encode(raw).decode()}"
+
+
+def html_to_pdf(
+    html: str,
+    *,
+    landscape: bool = False,
+    header_html: str = "",
+    footer_html: str = "",
+) -> bytes:
+    """ממיר מחרוזת HTML ל-PDF בגודל A4."""
     try:
         from playwright.sync_api import sync_playwright
     except ImportError as exc:  # pragma: no cover - תלוי בסביבה
@@ -31,6 +67,8 @@ def html_to_pdf(html: str, *, landscape: bool = False) -> bytes:
             "  python -m pip install playwright\n"
             "  python -m playwright install chromium"
         ) from exc
+
+    repeats_letterhead = bool(header_html or footer_html)
 
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch()
@@ -43,18 +81,40 @@ def html_to_pdf(html: str, *, landscape: bool = False) -> bytes:
                 format="A4",
                 landscape=landscape,
                 print_background=True,
-                # לתעודה הפריסה נקבעת בעיצוב עצמו, בלי שוליים מבחוץ
-                margin={"top": "0", "bottom": "0", "left": "0", "right": "0"}
-                if landscape else PAGE_MARGINS,
+                margin=LANDSCAPE_MARGINS if landscape else PAGE_MARGINS,
                 prefer_css_page_size=landscape,
+                display_header_footer=repeats_letterhead,
+                header_template=header_html or "<span></span>",
+                footer_template=footer_html or "<span></span>",
             )
         finally:
             browser.close()
 
 
-def render_pdf(template_name: str, context: dict, *, landscape: bool = False) -> bytes:
-    """מרנדר תבנית ומחזיר PDF."""
-    return html_to_pdf(render_to_string(template_name, context), landscape=landscape)
+def render_pdf(
+    template_name: str,
+    context: dict,
+    *,
+    landscape: bool = False,
+    letterhead: bool = True,
+) -> bytes:
+    """
+    מרנדר תבנית ומחזיר PDF.
+
+    letterhead=True מוסיף את הלוגו והכותרת התחתונה בכל עמוד. התעודה
+    מעצבת את עצמה במלואה ולכן אינה זקוקה לזה.
+    """
+    header_html = footer_html = ""
+    if letterhead:
+        header_html = render_to_string("documents/letterhead_header.html", context)
+        footer_html = render_to_string("documents/letterhead_footer.html", context)
+
+    return html_to_pdf(
+        render_to_string(template_name, context),
+        landscape=landscape,
+        header_html=header_html,
+        footer_html=footer_html,
+    )
 
 
 def safe_filename(*parts: str) -> str:
@@ -70,6 +130,7 @@ def safe_filename(*parts: str) -> str:
             cleaned.append(char)
         else:
             cleaned.append("-")
+
     name = "".join(cleaned)
     # לכווץ רצפים — במיוחד נקודות, כדי ש-".." לא ישרוד לתוך שם קובץ
     for pair, single in (("--", "-"), ("..", "."), ("  ", " ")):
