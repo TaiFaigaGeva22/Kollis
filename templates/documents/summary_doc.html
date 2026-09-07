@@ -11,8 +11,8 @@
 {% block content %}
 
 <div class="doc-head">
-  <h1>{{ summary.title }}</h1>
-  <div class="client">{{ client.name }}</div>
+  <h1>{{ summary.display_title }}</h1>
+  <div class="client">{{ client.name }} · סיכום אימון</div>
 </div>
 
 <table class="details">
@@ -20,7 +20,12 @@
     <tr><td>תאריכי אימון</td><td>{{ training.date_range_display|default:"—" }}</td></tr>
     <tr><td>כמות חניכים</td><td>{{ trainee_names|length }}</td></tr>
     <tr><td>כמות מדריכים</td><td>{{ training.instructor_count }}</td></tr>
-    <tr><td>סוג רכב</td><td>{{ training.vehicle_type|default:"—" }}</td></tr>
+    {% if training.vehicle_display %}
+      <tr><td>סוגי רכב</td><td>{{ training.vehicle_display }}</td></tr>
+    {% endif %}
+    {% if training.location %}
+      <tr><td>מיקום</td><td>{{ training.location }}</td></tr>
+    {% endif %}
   </tbody>
 </table>
 

@@ -154,7 +154,8 @@ class ProjectCompletenessTests(TestCase):
 
         self.assertIsNotNone(project.pk)
         self.assertIn("סוג הדרכה", project.missing_fields())
-        self.assertIn("תאריך התחלה", project.missing_fields())
+        self.assertIn("מיקום", project.missing_fields())
+        self.assertIn("אימונים", project.missing_fields())
 
     def test_completed_project_reports_nothing_missing(self):
         from datetime import date
@@ -166,11 +167,51 @@ class ProjectCompletenessTests(TestCase):
             name="הכשרת נהגים",
             client=client,
             training_type=TrainingType.objects.create(name="נהיגת כביש"),
-            start_date=date(2026, 9, 1),
             location="מכללת תע״ש",
+        )
+        Training.objects.create(
+            project=project, name="מחזור א", start_date=date(2026, 9, 1)
         )
 
         self.assertEqual(project.missing_fields(), [])
+
+    def test_project_dates_are_derived_from_its_trainings(self):
+        """התאריך מוזן באימון בלבד; הפרויקט משתרע מהראשון עד האחרון."""
+        from datetime import date
+
+        client = Client.objects.create(name="רכבת ישראל")
+        project = Project.objects.create(name="הכשרת נהגים", client=client)
+        Training.objects.create(
+            project=project, name="מחזור א",
+            start_date=date(2026, 9, 1), end_date=date(2026, 9, 2),
+        )
+        Training.objects.create(
+            project=project, name="מחזור ב",
+            start_date=date(2026, 10, 5), end_date=date(2026, 10, 6),
+        )
+
+        self.assertEqual(project.start_date, date(2026, 9, 1))
+        self.assertEqual(project.end_date, date(2026, 10, 6))
+
+    def test_a_project_without_trainings_has_no_dates(self):
+        client = Client.objects.create(name="לקוח")
+        project = Project.objects.create(name="פרויקט", client=client)
+
+        self.assertIsNone(project.start_date)
+        self.assertEqual(project.date_range_display, "")
+
+    def test_a_training_inherits_type_and_location_from_its_project(self):
+        from apps.training.models import TrainingType
+
+        client = Client.objects.create(name="לקוח")
+        ttype = TrainingType.objects.create(name="נהיגת שטח")
+        project = Project.objects.create(
+            name="פרויקט", client=client, training_type=ttype, location="מכללת תע״ש",
+        )
+        training = Training.objects.create(project=project, name="מחזור א")
+
+        self.assertEqual(training.training_type, ttype)
+        self.assertEqual(training.location, "מכללת תע״ש")
 
 
 class BootstrapAdminTests(TestCase):

@@ -11,13 +11,20 @@ from django.core.management.base import BaseCommand
 from django.db import transaction
 
 from apps.feedback.models import Criterion
-from apps.training.models import TrainingType
+from apps.training.models import TrainingType, Vehicle
 
 TRAINING_TYPES = [
     ("נהיגת שטח", "offroad", 1),
     ("נהיגת כביש", "road", 2),
     ("משולב שטח וכביש", "combined", 3),
     ("הטסת רחפנים", "drone", 4),
+]
+
+# סוגי הרכב שמופיעים במסמכים הקיימים של החברה. אפשר להוסיף עוד מהמערכת.
+VEHICLES = [
+    ("טויוטה היילקס", 1),
+    ("טויוטה היילקס אדוונצ׳ר 2.8 משודרג", 2),
+    ("טויוטה היילקס ממוגן – פלסן רא״ם", 3),
 ]
 
 # (כותרת, משפט מפרט, קטגוריה, סוגי הדרכה, סדר)
@@ -91,6 +98,13 @@ class Command(BaseCommand):
             types_by_name[name] = obj
             created_types += int(created)
 
+        created_vehicles = 0
+        for name, order in VEHICLES:
+            _, created = Vehicle.objects.get_or_create(
+                name=name, defaults={"order": order}
+            )
+            created_vehicles += int(created)
+
         created_criteria = 0
         for title, description, category, type_names, order in CRITERIA:
             criterion, created = Criterion.objects.get_or_create(
@@ -110,7 +124,8 @@ class Command(BaseCommand):
         certificate_created = self._ensure_certificate_template()
 
         self.stdout.write(self.style.SUCCESS(
-            f"נוספו {created_types} סוגי הדרכה ו-{created_criteria} קריטריונים. "
+            f"נוספו {created_types} סוגי הדרכה, {created_vehicles} סוגי רכב "
+            f"ו-{created_criteria} קריטריונים. "
             f"סה\"כ במאגר: {Criterion.objects.count()} קריטריונים."
         ))
         if certificate_created:

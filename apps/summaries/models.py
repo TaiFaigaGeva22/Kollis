@@ -31,8 +31,9 @@ class TrainingSummary(TimeStampedModel):
     )
 
     title = models.CharField(
-        "כותרת הסיכום", max_length=250,
-        help_text="לדוגמה: «סיכום הסמכה דו-יומית — נהיגה מבצעית»",
+        "כותרת מותאמת", max_length=250, blank=True,
+        help_text="אין צורך למלא. הכותרת נבנית לבד משם האימון. "
+                  "למלא רק כדי לנסח אחרת בסיכום הזה.",
     )
 
     exceptional_events = models.TextField(
@@ -86,7 +87,12 @@ class TrainingSummary(TimeStampedModel):
         ordering = ["-created_at"]
 
     def __str__(self) -> str:
-        return self.title or f"סיכום · {self.training.name}"
+        return self.display_title
+
+    @property
+    def display_title(self) -> str:
+        """נבנית משם האימון, ולכן אין צורך להקליד אותה."""
+        return self.title or f"סיכום — {self.training.name}"
 
     # -- נתונים מחושבים -------------------------------------------------
 

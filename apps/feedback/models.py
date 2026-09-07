@@ -90,12 +90,9 @@ class FeedbackForm(TimeStampedModel):
         tm.Training, verbose_name="אימון", on_delete=models.CASCADE, related_name="feedback_forms"
     )
     title = models.CharField(
-        "כותרת המשוב", max_length=250,
-        help_text="לדוגמה: «אימון נהיגה מתקדמת — רכבת ישראל · משוב נהג»",
-    )
-    vehicle_type = models.CharField(
-        "סוג רכב", max_length=160, blank=True,
-        help_text="אם ריק — יילקח סוג הרכב של האימון.",
+        "כותרת מותאמת", max_length=250, blank=True,
+        help_text="אין צורך למלא. הכותרת נבנית לבד משם האימון ושם הלקוח. "
+                  "למלא רק כדי לנסח אחרת במשוב הזה.",
     )
     include_exam_score = models.BooleanField(
         "כלול שורת «מבחן עיוני מסכם»", default=False,
@@ -118,31 +115,36 @@ class FeedbackForm(TimeStampedModel):
                   "ישויך לרשומה הקיימת, כדי לא לשבור את ההיסטוריה שלו.",
     )
 
-    expected_trainee_count = models.PositiveIntegerField(
-        "מספר חניכים למילוי",
-        null=True,
-        blank=True,
-        help_text="כמה משובים המדריך אמור למלא. הוא יראה את המספר הזה כמשבצות "
-                  "ריקות ויידע כמה נשאר. אפשר להשאיר ריק, ואז הוא פשוט מוסיף "
-                  "כמה שצריך.",
-    )
-
     class Meta:
         verbose_name = "תבנית משוב"
         verbose_name_plural = "תבניות משוב"
         ordering = ["-created_at"]
 
     def __str__(self) -> str:
-        return f"{self.title} · {self.training.name}"
+        return self.display_title
+
+    # -- נשלף מהאימון, לא מוזן שוב ------------------------------
+
+    @property
+    def display_title(self) -> str:
+        """
+        כותרת המסמך. נבנית משם האימון, ולכן אין צורך להקליד אותה —
+        ואין סיכון ששם הלקוח יופיע בה פעמיים.
+        """
+        return self.title or self.training.name
+
+    @property
+    def subtitle(self) -> str:
+        return f"{self.training.project.client.name} · משוב נהג"
 
     @property
     def slots_expected(self) -> int:
-        """כמה משבצות מילוי מוצגות למדריך."""
-        return self.expected_trainee_count or 0
+        """כמה משבצות מילוי מוצגות למדריך — נקבע באימון."""
+        return self.training.expected_trainees or 0
 
     @property
-    def effective_vehicle_type(self) -> str:
-        return self.vehicle_type or self.training.vehicle_type
+    def vehicle_display(self) -> str:
+        return self.training.vehicle_display
 
     def add_criterion(self, criterion: Criterion, order: int | None = None):
         """מוסיף קריטריון מהמאגר לתבנית, עם שמירת נוסח."""

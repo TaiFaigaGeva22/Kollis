@@ -11,6 +11,7 @@ from apps.core.admin_utils import (
     copyable_link,
     links,
     send_buttons,
+    simple_table,
     tag,
 )
 
@@ -149,21 +150,42 @@ class FeedbackAssignmentInline(admin.TabularInline):
 
 @admin.register(FeedbackForm)
 class FeedbackFormAdmin(admin.ModelAdmin):
-    list_display = ("title", "training", "status", "criteria_count", "assignment_count")
-    list_filter = ("status", "training__training_type")
+    list_display = ("__str__", "training", "status", "criteria_count", "assignment_count")
+    list_filter = ("status", "training__project__training_type")
     search_fields = ("title", "training__name", "training__project__client__name")
     autocomplete_fields = ("training",)
     inlines = [FeedbackFormCriterionInline, FeedbackAssignmentInline]
+    readonly_fields = ("from_training_display",)
     fieldsets = (
-        (None, {"fields": ("training", "title", "status")}),
-        ("תוכן הטופס", {"fields": ("vehicle_type", "include_exam_score", "notes_to_instructor")}),
+        (None, {"fields": ("training", "status")}),
+        ("נשלף מהאימון", {
+            "fields": ("from_training_display",),
+            "description": "כותרת, סוגי רכב ומספר חניכים נלקחים מהאימון. "
+                           "לשינוי — לערוך את האימון.",
+        }),
+        ("תוכן הטופס", {"fields": ("include_exam_score", "notes_to_instructor")}),
         ("רשימת החניכים", {
-            "fields": ("instructor_adds_trainees", "expected_trainee_count"),
+            "fields": ("instructor_adds_trainees",),
             "description": "אם אין רשימת חניכים לפני השליחה — לסמן שהמדריך מזין "
-                           "את השמות, ולציין כמה משובים הוא אמור למלא. הוא יראה "
-                           "משבצות ריקות לפי המספר הזה.",
+                           "את השמות. מספר המשבצות נקבע לפי «מספר חניכים» באימון.",
+        }),
+        ("חריג", {
+            "fields": ("title",),
+            "classes": ("collapse",),
         }),
     )
+
+    @admin.display(description="פרטים מהאימון")
+    def from_training_display(self, obj):
+        if not obj.pk:
+            return tag("יוצג אחרי בחירת אימון ושמירה", GREY)
+        rows = [
+            ("כותרת המסמך", obj.display_title),
+            ("שורה שנייה", obj.subtitle),
+            ("סוגי רכב", obj.vehicle_display or "לא נבחרו"),
+            ("מספר חניכים", obj.slots_expected or "לא הוגדר"),
+        ]
+        return simple_table(("שדה", "ערך"), rows)
 
     @admin.display(description="קריטריונים")
     def criteria_count(self, obj):

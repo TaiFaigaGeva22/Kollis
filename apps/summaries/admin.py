@@ -9,7 +9,7 @@ from .models import TrainingSummary
 @admin.register(TrainingSummary)
 class TrainingSummaryAdmin(admin.ModelAdmin):
     list_display = ("title", "training", "status", "approved_at")
-    list_filter = ("status", "training__training_type")
+    list_filter = ("status", "training__project__training_type")
     search_fields = ("title", "training__name", "training__project__client__name")
     autocomplete_fields = ("training",)
     readonly_fields = (

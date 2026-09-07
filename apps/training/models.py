@@ -11,6 +11,26 @@ from apps.core.models import SoftDeleteModel, TimeStampedModel
 
 # ---------------------------------------------------------------- סוגי הדרכה
 
+class Vehicle(TimeStampedModel):
+    """
+    מאגר סוגי הרכב. באימון אחד יכולים לשמש כמה סוגים, ולכן זו רשימה
+    לבחירה ולא שדה טקסט — כדי שאותו רכב ייכתב תמיד באותו נוסח.
+    """
+
+    name = models.CharField("סוג רכב", max_length=160, unique=True)
+    is_active = models.BooleanField("פעיל", default=True)
+    order = models.PositiveIntegerField("סדר תצוגה", default=0)
+    notes = models.CharField("הערה", max_length=200, blank=True)
+
+    class Meta:
+        verbose_name = "סוג רכב"
+        verbose_name_plural = "מאגר סוגי רכב"
+        ordering = ["order", "name"]
+
+    def __str__(self) -> str:
+        return self.name
+
+
 class TrainingType(TimeStampedModel):
     """
     תשובה 3.6 — נהיגת שטח, נהיגת כביש, משולב, הטסת רחפנים.
@@ -170,9 +190,10 @@ class Project(SoftDeleteModel, TimeStampedModel):
         blank=True,
         related_name="projects",
     )
-    start_date = models.DateField("תאריך התחלה", null=True, blank=True)
-    end_date = models.DateField("תאריך סיום", null=True, blank=True)
-    location = models.CharField("מיקום", max_length=200, blank=True)
+    location = models.CharField(
+        "מיקום", max_length=200, blank=True,
+        help_text="המקום שממנו יוצאים כל האימונים בפרויקט.",
+    )
     country = models.CharField("מדינה", max_length=80, default="ישראל", blank=True)
     status = models.CharField(
         "סטטוס", max_length=30, choices=ProjectStatus.choices, default=ProjectStatus.INQUIRY
@@ -182,7 +203,7 @@ class Project(SoftDeleteModel, TimeStampedModel):
     class Meta:
         verbose_name = "פרויקט"
         verbose_name_plural = "פרויקטים"
-        ordering = ["-start_date", "name"]
+        ordering = ["-created_at", "name"]
 
     def __str__(self) -> str:
         return f"{self.client.name} · {self.name}"
@@ -191,15 +212,40 @@ class Project(SoftDeleteModel, TimeStampedModel):
     def is_abroad(self) -> bool:
         return bool(self.country) and self.country.strip() != "ישראל"
 
+    # התאריכים אינם מוזנים בפרויקט אלא נגזרים מהאימונים שבו. כך אין
+    # מצב שהפרויקט אומר דבר אחד והאימונים אומרים אחר.
+
+    @property
+    def start_date(self):
+        dates = [t.start_date for t in self.trainings.all() if t.start_date]
+        return min(dates) if dates else None
+
+    @property
+    def end_date(self):
+        dates = [
+            t.end_date or t.start_date for t in self.trainings.all()
+            if (t.end_date or t.start_date)
+        ]
+        return max(dates) if dates else None
+
+    @property
+    def date_range_display(self) -> str:
+        start, end = self.start_date, self.end_date
+        if not start:
+            return ""
+        if not end or end == start:
+            return f"{start.day}.{start.month}.{start.year}"
+        return f"{start.day}.{start.month}.{start.year} – {end.day}.{end.month}.{end.year}"
+
     def missing_fields(self) -> list[str]:
         """מה עוד לא מולא — מוצג כתזכורת, לא כחסימה."""
         missing = []
         if not self.training_type:
             missing.append("סוג הדרכה")
-        if not self.start_date:
-            missing.append("תאריך התחלה")
         if not self.location:
             missing.append("מיקום")
+        if not self.trainings.exists():
+            missing.append("אימונים")
         return missing
 
 
@@ -211,25 +257,25 @@ class Training(SoftDeleteModel, TimeStampedModel):
     )
     name = models.CharField(
         "שם האימון", max_length=200,
-        help_text="לדוגמה: «הסמכה דו-יומית — מתחמים» או «מחזור 3»",
+        help_text="השם כפי שהלקוח מכיר אותו — לדוגמה «רענון קיץ» או «מחזור 3». "
+                  "אין צורך לכלול את שם הלקוח, הוא נוסף לבד למסמכים.",
     )
-    training_type = models.ForeignKey(
-        TrainingType,
-        verbose_name="סוג הדרכה",
-        on_delete=models.SET_NULL,
-        null=True,
-        blank=True,
-        related_name="trainings",
-    )
+
     start_date = models.DateField("תאריך התחלה", null=True, blank=True)
     end_date = models.DateField("תאריך סיום", null=True, blank=True)
-    location = models.CharField("מיקום", max_length=200, blank=True)
 
-    # מופיע בכותרת המשוב ובסיכום — «סוג רכב: טויוטה היילקס»
-    vehicle_type = models.CharField("סוג רכב", max_length=160, blank=True)
+    # באימון אחד יכולים לשמש כמה סוגי רכב
+    vehicles = models.ManyToManyField(
+        Vehicle,
+        verbose_name="סוגי רכב",
+        blank=True,
+        related_name="trainings",
+        help_text="לבחור מהמאגר. אפשר כמה.",
+    )
 
     expected_trainees = models.PositiveIntegerField(
-        "מספר חניכים מתוכנן", null=True, blank=True
+        "מספר חניכים", null=True, blank=True,
+        help_text="כמה משובים המדריך אמור למלא. משמש גם כמשבצות בטופס שלו.",
     )
 
     # ---- תעודה ----
@@ -261,6 +307,22 @@ class Training(SoftDeleteModel, TimeStampedModel):
     @property
     def client(self) -> Client:
         return self.project.client
+
+    # סוג ההדרכה והמיקום נקבעים ברמת הפרויקט. אימון אינו מחזיק עותק
+    # משלו, כדי שלא ייווצר מצב ששני המקומות אומרים דברים שונים.
+
+    @property
+    def training_type(self):
+        return self.project.training_type
+
+    @property
+    def location(self) -> str:
+        return self.project.location
+
+    @property
+    def vehicle_display(self) -> str:
+        """כל סוגי הרכב שבאימון, כשורה אחת למסמכים."""
+        return ", ".join(vehicle.name for vehicle in self.vehicles.all())
 
     @property
     def date_range_display(self) -> str:

@@ -27,6 +27,7 @@ from apps.training.models import (
     Training,
     TrainingAssignment,
     TrainingDay,
+    Vehicle,
 )
 
 from .pdf import safe_filename
@@ -61,7 +62,9 @@ class DocumentFixture(TestCase):
             name="מחזור אוגוסט",
             start_date=date(2026, 8, 25),
             end_date=date(2026, 8, 26),
-            vehicle_type="טויוטה היילקס ממוגן – פלסן רא״ם",
+        )
+        self.training.vehicles.add(
+            Vehicle.objects.create(name="טויוטה היילקס ממוגן – פלסן רא״ם")
         )
         TrainingDay.objects.create(
             training=self.training, day_number=1, date=date(2026, 8, 25),
@@ -84,10 +87,9 @@ class DocumentFixture(TestCase):
             training=self.training, trainee=self.trainee, serial=1, exam_score=90
         )
 
+        # בלי כותרת: היא נבנית לבד משם האימון, וזה המצב הרגיל
         self.form = FeedbackForm.objects.create(
-            training=self.training,
-            title="משוב נהגים – אימון נהיגה רכב ממוגן",
-            include_exam_score=True,
+            training=self.training, include_exam_score=True,
         )
         self.item = self.form.add_criterion(self.criterion, order=1)
         self.item_2 = self.form.add_criterion(self.criterion_2, order=2)
@@ -138,8 +140,8 @@ class FeedbackDocumentTests(DocumentFixture):
         body = page.content.decode()
 
         # כותרת ולקוח
-        self.assertIn("משוב נהגים – אימון נהיגה רכב ממוגן", body)
-        self.assertIn("רשות העתיקות", body)
+        self.assertIn("מחזור אוגוסט", body)
+        self.assertIn("רשות העתיקות · משוב נהג", body)
         # פרטי אימון
         self.assertIn("שמואל פלהיימר", body)
         self.assertIn("ישראל ישראלי", body)
@@ -155,6 +157,39 @@ class FeedbackDocumentTests(DocumentFixture):
         # דגשים
         self.assertIn("נדרש חיזוק בעולם השטח", body)
         self.assertIn("קשוב מאוד למדריך", body)
+
+    def test_the_client_name_is_not_repeated_in_the_header(self):
+        """
+        הכותרת נבנית משם האימון והשורה השנייה מוסיפה את הלקוח, כך ששם
+        הלקוח מופיע פעם אחת ולא פעמיים כמו קודם.
+        """
+        page = self.client.get(f"/docs/feedback/{self.response.pk}/")
+        head = page.content.decode().split('<div class="doc-head">')[1].split("</div>")[0]
+
+        self.assertIn("מחזור אוגוסט", head)
+
+        body = page.content.decode()
+        header_block = body.split('class="doc-head"')[1].split("<h2>")[0]
+        self.assertEqual(header_block.count("רשות העתיקות"), 1)
+
+    def test_every_vehicle_of_the_training_is_listed(self):
+        self.training.vehicles.add(Vehicle.objects.create(name="פורד רנג׳ר"))
+
+        body = self.client.get(
+            f"/docs/feedback/{self.response.pk}/"
+        ).content.decode()
+
+        self.assertIn("טויוטה היילקס ממוגן – פלסן רא״ם", body)
+        self.assertIn("פורד רנג׳ר", body)
+
+    def test_the_vehicle_row_is_left_out_when_none_are_chosen(self):
+        self.training.vehicles.clear()
+
+        body = self.client.get(
+            f"/docs/feedback/{self.response.pk}/"
+        ).content.decode()
+
+        self.assertNotIn("סוג רכב", body)
 
     def test_exam_row_hidden_when_there_is_no_score(self):
         self.response.exam_score = None

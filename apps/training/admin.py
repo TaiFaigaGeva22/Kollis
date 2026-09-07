@@ -14,6 +14,7 @@ from .models import (
     TrainingAssignment,
     TrainingDay,
     TrainingType,
+    Vehicle,
     WorkDay,
 )
 
@@ -23,6 +24,20 @@ class TrainingTypeAdmin(admin.ModelAdmin):
     list_display = ("name", "short_code", "is_active", "order")
     list_editable = ("short_code", "is_active", "order")
     search_fields = ("name",)
+
+
+@admin.register(Vehicle)
+class VehicleAdmin(admin.ModelAdmin):
+    """מאגר סוגי הרכב — פתוח להוספה בכל רגע, כמו מאגר הקריטריונים."""
+
+    list_display = ("name", "is_active", "order", "trainings_count")
+    list_editable = ("is_active", "order")
+    list_filter = ("is_active",)
+    search_fields = ("name", "notes")
+
+    @admin.display(description="אימונים")
+    def trainings_count(self, obj):
+        return obj.trainings.count()
 
 
 @admin.register(Client)
@@ -105,24 +120,41 @@ class TrainingInline(admin.TabularInline):
     model = Training
     extra = 0
     show_change_link = True
-    fields = ("name", "training_type", "start_date", "end_date", "location")
+    fields = ("name", "start_date", "end_date", "expected_trainees")
 
 
 @admin.register(Project)
 class ProjectAdmin(admin.ModelAdmin):
-    list_display = ("name", "client", "training_type", "start_date", "status", "missing_display")
+    list_display = ("name", "client", "training_type", "dates_display", "status", "missing_display")
     list_filter = ("status", "training_type", "country", "client")
     search_fields = ("name", "client__name")
     autocomplete_fields = ("client",)
     inlines = [TrainingInline]
+    readonly_fields = ("dates_display",)
     fieldsets = (
         (None, {
             "fields": ("name", "client", "status"),
             "description": "רק שם ולקוח הם שדות חובה. השאר אפשר להשלים תוך כדי.",
         }),
-        ("מתי ואיפה", {"fields": ("training_type", "start_date", "end_date", "location", "country")}),
+        ("סוג ומיקום", {
+            "fields": ("training_type", "location", "country"),
+            "description": "נקבעים כאן פעם אחת וחלים על כל האימונים בפרויקט.",
+        }),
+        ("תאריכים", {
+            "fields": ("dates_display",),
+            "description": "מחושבים מהאימונים שבפרויקט. התאריך מוזן באימון בלבד.",
+        }),
         ("הערות", {"fields": ("notes",)}),
     )
+
+    @admin.display(description="תאריכים")
+    def dates_display(self, obj):
+        if not obj.pk:
+            return tag("יחושב מהאימונים", GREY)
+        span = obj.date_range_display
+        if not span:
+            return tag("עדיין אין אימונים עם תאריך", GREY)
+        return f"{span}  ({obj.trainings.count()} אימונים)"
 
     @admin.display(description="חסר להשלמה")
     def missing_display(self, obj):
@@ -136,19 +168,30 @@ class ProjectAdmin(admin.ModelAdmin):
 class TrainingAdmin(admin.ModelAdmin):
     list_display = (
         "name", "client_display", "training_type", "start_date", "end_date",
-        "trainee_count", "instructor_count",
+        "trainee_count", "instructor_count", "feedback_display",
     )
-    list_filter = ("training_type", "project__client", "start_date")
+    list_filter = ("project__training_type", "project__client", "start_date")
     search_fields = ("name", "project__name", "project__client__name")
     autocomplete_fields = ("project",)
+    filter_horizontal = ("vehicles",)
     inlines = [TrainingDayInline, TrainingAssignmentInline, EnrollmentInline]
+    readonly_fields = ("inherited_display", "feedback_display")
     fieldsets = (
-        (None, {"fields": ("project", "name", "training_type")}),
-        ("מתי ואיפה", {"fields": ("start_date", "end_date", "location", "vehicle_type")}),
-        ("היקף", {"fields": ("expected_trainees",)}),
+        (None, {
+            "fields": ("project", "name"),
+            "description": "שם האימון הוא מה שיופיע ללקוח. אין צורך לכלול "
+                           "בו את שם הלקוח.",
+        }),
+        ("מהפרויקט", {
+            "fields": ("inherited_display",),
+            "description": "סוג ההדרכה והמיקום נקבעים בפרויקט וחלים כאן.",
+        }),
+        ("מתי", {"fields": ("start_date", "end_date")}),
+        ("רכבים והיקף", {"fields": ("vehicles", "expected_trainees")}),
+        ("משוב", {"fields": ("feedback_display",)}),
         ("תעודה", {
             "fields": ("certificate_template", "certificate_course_name"),
-            "description": "שם הקורס בתעודה יכול להיות שונה משם האימון הפנימי.",
+            "description": "שם הקורס בתעודה יכול להיות שונה משם האימון.",
         }),
         ("הערות", {"fields": ("notes",)}),
     )
@@ -156,6 +199,79 @@ class TrainingAdmin(admin.ModelAdmin):
     @admin.display(description="לקוח")
     def client_display(self, obj):
         return obj.project.client.name
+
+    @admin.display(description="נשלף מהפרויקט")
+    def inherited_display(self, obj):
+        if not obj.pk:
+            return tag("ייקבע לפי הפרויקט שייבחר", GREY)
+        parts = []
+        if obj.training_type:
+            parts.append(f"סוג הדרכה: {obj.training_type.name}")
+        if obj.location:
+            parts.append(f"מיקום: {obj.location}")
+        if not parts:
+            return tag("בפרויקט עוד לא הוגדרו סוג הדרכה ומיקום", AMBER)
+        return " · ".join(parts)
+
+    @admin.display(description="משוב")
+    def feedback_display(self, obj):
+        if not obj.pk:
+            return "—"
+        existing = obj.feedback_forms.first()
+        if existing:
+            return links((
+                f"פתיחת המשוב ({existing.items.count()} קריטריונים)",
+                reverse("admin:feedback_feedbackform_change", args=[existing.pk]),
+            ))
+        return links((
+            "יצירת משוב לאימון הזה",
+            reverse("admin:training_training_create_feedback", args=[obj.pk]),
+        ))
+
+    def get_urls(self):
+        from django.urls import path
+
+        return [
+            path(
+                "<int:pk>/create-feedback/",
+                self.admin_site.admin_view(self.create_feedback),
+                name="training_training_create_feedback",
+            ),
+            *super().get_urls(),
+        ]
+
+    def create_feedback(self, request, pk):
+        """
+        יוצר תבנית משוב לאימון עם כל מה שכבר ידוע: כותרת, מספר חניכים,
+        והקריטריונים הפעילים שמתאימים לסוג ההדרכה של הפרויקט.
+        """
+        from django.contrib import messages
+        from django.db.models import Q
+        from django.shortcuts import redirect, get_object_or_404
+
+        from apps.feedback.models import Criterion, FeedbackForm
+
+        training = get_object_or_404(Training, pk=pk)
+        existing = training.feedback_forms.first()
+        if existing:
+            return redirect("admin:feedback_feedbackform_change", existing.pk)
+
+        form = FeedbackForm.objects.create(training=training, created_by=request.user)
+
+        criteria = Criterion.objects.filter(is_active=True)
+        if training.training_type:
+            criteria = criteria.filter(
+                Q(training_types=training.training_type) | Q(training_types__isnull=True)
+            ).distinct()
+        for order, criterion in enumerate(criteria.order_by("order", "title"), start=1):
+            form.add_criterion(criterion, order=order)
+
+        messages.success(
+            request,
+            f"נוצר משוב עם {form.items.count()} קריטריונים. "
+            f"אפשר להסיר מה שלא רלוונטי ולהוסיף מדריך.",
+        )
+        return redirect("admin:feedback_feedbackform_change", form.pk)
 
 
 @admin.register(Trainee)

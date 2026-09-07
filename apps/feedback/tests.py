@@ -20,6 +20,7 @@ from apps.training.models import (
     Trainee,
     Training,
     TrainingType,
+    Vehicle,
 )
 
 from .models import (
@@ -45,15 +46,16 @@ class FeedbackFlowTests(TestCase):
         ]
 
         client = Client.objects.create(name="רשות העתיקות")
-        project = Project.objects.create(name="הדרכת נהיגה", client=client)
+        project = Project.objects.create(
+            name="הדרכת נהיגה", client=client, training_type=self.ttype,
+        )
         self.training = Training.objects.create(
             project=project,
             name="מחזור אוגוסט",
-            training_type=self.ttype,
             start_date=date(2026, 8, 25),
             end_date=date(2026, 8, 26),
-            vehicle_type="טויוטה היילקס",
         )
+        self.training.vehicles.add(Vehicle.objects.create(name="טויוטה היילקס"))
 
         self.trainees = []
         for index, name in enumerate(["שמואל פלהיימר", "חיים כהן", "תומר קדמי"], start=1):
@@ -410,14 +412,14 @@ class TraineeCountSlotsTests(TestCase):
     def setUp(self):
         client = Client.objects.create(name="רכבת ישראל")
         project = Project.objects.create(name="נהיגה מתקדמת", client=client)
-        self.training = Training.objects.create(project=project, name="מחזור ספטמבר")
+        self.training = Training.objects.create(
+            project=project, name="מחזור ספטמבר", expected_trainees=4,
+        )
 
         criterion = Criterion.objects.create(title="נהיגת שטח", order=1)
         self.form = FeedbackForm.objects.create(
             training=self.training,
-            title="משוב נהג",
             instructor_adds_trainees=True,
-            expected_trainee_count=4,
         )
         self.form.add_criterion(criterion, order=1)
 
@@ -464,13 +466,125 @@ class TraineeCountSlotsTests(TestCase):
         self.assertIn("יש להשלים את כל החניכים", body)
 
     def test_without_a_count_no_slots_are_shown_but_adding_is_open(self):
-        self.form.expected_trainee_count = None
-        self.form.save()
+        """מספר החניכים נקבע באימון, ובלעדיו פשוט אין משבצות."""
+        self.training.expected_trainees = None
+        self.training.save()
 
         body = self.client.get(f"/f/{self.token}/").content.decode()
 
         self.assertNotIn("חניך 1", body)
         self.assertIn("הוספת חניך נוסף", body)
+
+
+class OneClickFeedbackTests(TestCase):
+    """
+    כפתור «יצירת משוב» במסך האימון: במקום למלא טופס, לחיצה אחת שמביאה
+    את כל מה שכבר ידוע — כותרת, מספר חניכים, והקריטריונים המתאימים.
+    """
+
+    def setUp(self):
+        from django.contrib.auth import get_user_model
+
+        self.staff = get_user_model().objects.create_superuser(
+            username="ops", password="a-long-test-password"
+        )
+        self.client.force_login(self.staff)
+
+        self.driving = TrainingType.objects.create(name="נהיגת שטח")
+        self.drones = TrainingType.objects.create(name="הטסת רחפנים")
+
+        self.shared = Criterion.objects.create(title="בטיחות כללית", order=1)
+        self.driving_criterion = Criterion.objects.create(title="קריאת שטח", order=2)
+        self.driving_criterion.training_types.add(self.driving)
+        self.drone_criterion = Criterion.objects.create(title="ניווט רחפן", order=3)
+        self.drone_criterion.training_types.add(self.drones)
+
+        customer = Client.objects.create(name="רכבת ישראל")
+        project = Project.objects.create(
+            name="הכשרת נהגים", client=customer, training_type=self.driving,
+        )
+        self.training = Training.objects.create(
+            project=project, name="רענון קיץ", expected_trainees=4,
+        )
+        self.url = f"/admin/training/training/{self.training.pk}/create-feedback/"
+
+    def test_one_click_creates_a_feedback_with_matching_criteria(self):
+        self.client.get(self.url)
+
+        form = FeedbackForm.objects.get(training=self.training)
+        titles = list(form.items.values_list("title_snapshot", flat=True))
+        self.assertIn("קריאת שטח", titles)
+        self.assertIn("בטיחות כללית", titles)   # ללא שיוך — מתאים לכולם
+        self.assertNotIn("ניווט רחפן", titles)  # שייך לסוג הדרכה אחר
+
+    def test_the_wording_is_copied_from_the_bank(self):
+        self.driving_criterion.description = "בחירת נתיב ומעבר מכשולים"
+        self.driving_criterion.save()
+
+        self.client.get(self.url)
+
+        item = FeedbackForm.objects.get(training=self.training).items.get(
+            title_snapshot="קריאת שטח"
+        )
+        self.assertEqual(item.description_snapshot, "בחירת נתיב ומעבר מכשולים")
+
+    def test_a_second_click_opens_the_existing_feedback(self):
+        self.client.get(self.url)
+        self.client.get(self.url)
+
+        self.assertEqual(FeedbackForm.objects.filter(training=self.training).count(), 1)
+
+    def test_nothing_needs_typing_after_the_click(self):
+        self.client.get(self.url)
+        form = FeedbackForm.objects.get(training=self.training)
+
+        self.assertEqual(form.display_title, "רענון קיץ")
+        self.assertEqual(form.subtitle, "רכבת ישראל · משוב נהג")
+        self.assertEqual(form.slots_expected, 4)
+
+
+class InheritedDetailsTests(TestCase):
+    """פרטים נשלפים מהאימון ולא מוזנים שוב בתבנית המשוב."""
+
+    def setUp(self):
+        customer = Client.objects.create(name="רכבת ישראל")
+        project = Project.objects.create(name="הכשרת נהגים", client=customer)
+        self.training = Training.objects.create(
+            project=project, name="רענון קיץ", expected_trainees=6,
+        )
+        self.form = FeedbackForm.objects.create(training=self.training)
+
+    def test_the_title_is_built_from_the_training(self):
+        self.assertEqual(self.form.display_title, "רענון קיץ")
+
+    def test_the_client_appears_once_and_only_on_the_second_line(self):
+        self.assertNotIn("רכבת ישראל", self.form.display_title)
+        self.assertIn("רכבת ישראל", self.form.subtitle)
+
+    def test_a_custom_title_still_wins(self):
+        self.form.title = "נוסח מיוחד"
+        self.form.save()
+
+        self.assertEqual(self.form.display_title, "נוסח מיוחד")
+
+    def test_the_trainee_count_comes_from_the_training(self):
+        self.assertEqual(self.form.slots_expected, 6)
+
+        self.training.expected_trainees = 9
+        self.training.save()
+
+        self.assertEqual(self.form.slots_expected, 9)
+
+    def test_several_vehicles_are_listed_together(self):
+        self.training.vehicles.add(
+            Vehicle.objects.create(name="טויוטה היילקס", order=1),
+            Vehicle.objects.create(name="פורד רנג׳ר", order=2),
+        )
+
+        self.assertEqual(self.form.vehicle_display, "טויוטה היילקס, פורד רנג׳ר")
+
+    def test_no_vehicles_means_an_empty_string_not_an_error(self):
+        self.assertEqual(self.form.vehicle_display, "")
 
 
 class SummaryAggregationTests(TestCase):

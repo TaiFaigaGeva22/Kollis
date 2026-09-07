@@ -24,6 +24,7 @@ from apps.training.models import (
     TrainingAssignment,
     TrainingDay,
     TrainingType,
+    Vehicle,
 )
 
 PREFIX = "[הדגמה] "
@@ -75,8 +76,7 @@ class Command(BaseCommand):
             client=client,
             defaults={
                 "training_type": ttype,
-                "start_date": date(2026, 8, 25),
-                "end_date": date(2026, 8, 26),
+                "location": "מכללת תע״ש",
                 "status": "in_progress",
             },
         )
@@ -85,13 +85,16 @@ class Command(BaseCommand):
             project=project,
             name=f"{PREFIX}מחזור אוגוסט",
             defaults={
-                "training_type": ttype,
                 "start_date": date(2026, 8, 25),
                 "end_date": date(2026, 8, 26),
-                "vehicle_type": "טויוטה היילקס ממוגן – פלסן רא״ם",
                 "expected_trainees": 4,
             },
         )
+        vehicle = Vehicle.objects.filter(
+            name="טויוטה היילקס ממוגן – פלסן רא״ם"
+        ).first()
+        if vehicle:
+            training.vehicles.add(vehicle)
 
         for number, (day_date, syllabus) in enumerate(
             [(date(2026, 8, 25), DAY_1), (date(2026, 8, 26), DAY_2)], start=1
@@ -123,7 +126,6 @@ class Command(BaseCommand):
 
         form, created = FeedbackForm.objects.get_or_create(
             training=training,
-            title=f"{PREFIX}משוב נהגים – אימון נהיגה רכב ממוגן",
             defaults={"include_exam_score": True},
         )
         if created or not form.items.exists():
@@ -142,11 +144,10 @@ class Command(BaseCommand):
 
     def _clear(self):
         counts = []
-        for model in (FeedbackForm, Training, Project):
+        # מחיקת הפרויקט גוררת את האימונים, ואיתם את תבניות המשוב
+        for model in (Training, Project):
             deleted = 0
-            for obj in model.objects.filter(**{
-                "title__startswith" if model is FeedbackForm else "name__startswith": PREFIX
-            }):
+            for obj in model.objects.filter(name__startswith=PREFIX):
                 obj.delete()
                 deleted += 1
             counts.append(f"{model._meta.verbose_name}: {deleted}")

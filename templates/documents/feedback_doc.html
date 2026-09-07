@@ -10,8 +10,8 @@
 {% block content %}
 
 <div class="doc-head">
-  <h1>{{ form.title }}</h1>
-  <div class="client">{{ client.name }}</div>
+  <h1>{{ form.display_title }}</h1>
+  <div class="client">{{ form.subtitle }}</div>
 </div>
 
 <h2>פרטי אימון</h2>
@@ -29,10 +29,12 @@
       <td>שם מדריך</td>
       <td>{{ instructor.full_name }}</td>
     </tr>
+    {% if form.vehicle_display %}
     <tr>
       <td>סוג רכב</td>
-      <td>{{ form.effective_vehicle_type|default:"—" }}</td>
+      <td>{{ form.vehicle_display }}</td>
     </tr>
+    {% endif %}
     {% if trainee.organization %}
     <tr>
       <td>יחידה / ארגון</td>
