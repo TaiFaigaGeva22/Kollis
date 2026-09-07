@@ -60,9 +60,17 @@ if not DEBUG:
     SECURE_HSTS_INCLUDE_SUBDOMAINS = env_bool("SECURE_HSTS_INCLUDE_SUBDOMAINS", False)
     SECURE_HSTS_PRELOAD = env_bool("SECURE_HSTS_PRELOAD", False)
 
-# פג תוקף חיבור אחרי 12 שעות חוסר פעילות
-SESSION_COOKIE_AGE = 60 * 60 * 12
+# סגירת הדפדפן מנתקת מהמערכת. פתיחה מחדש תדרוש סיסמה.
+SESSION_EXPIRE_AT_BROWSER_CLOSE = True
+
+# ובנוסף, ניתוק אחרי חוסר פעילות. ארבע שעות ולא פחות, כדי שלא יאבד
+# סיכום ארוך שנכתב לאט — כל פעולה במערכת מאפסת את השעון.
+SESSION_COOKIE_AGE = int(env("SESSION_HOURS", "4")) * 60 * 60
 SESSION_SAVE_EVERY_REQUEST = True
+
+# עוגיית ההתחברות לא נגישה לקוד בדפדפן, ולא נשלחת לאתרים אחרים
+SESSION_COOKIE_HTTPONLY = True
+SESSION_COOKIE_SAMESITE = "Lax"
 
 
 # ---------------------------------------------------------------- אפליקציות

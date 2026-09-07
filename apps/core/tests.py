@@ -344,6 +344,39 @@ class NewUserTests(TestCase):
         self.assertFalse(person.is_staff)
 
 
+class SessionSecurityTests(TestCase):
+    """סגירת הדפדפן מנתקת, ואי-פעילות ממושכת מנתקת גם היא."""
+
+    def test_the_session_ends_when_the_browser_closes(self):
+        from django.conf import settings
+
+        self.assertTrue(settings.SESSION_EXPIRE_AT_BROWSER_CLOSE)
+
+    def test_there_is_an_inactivity_timeout(self):
+        from django.conf import settings
+
+        self.assertGreater(settings.SESSION_COOKIE_AGE, 0)
+        self.assertLessEqual(settings.SESSION_COOKIE_AGE, 8 * 60 * 60)
+        self.assertTrue(settings.SESSION_SAVE_EVERY_REQUEST)
+
+    def test_the_login_cookie_is_not_reachable_from_page_scripts(self):
+        from django.conf import settings
+
+        self.assertTrue(settings.SESSION_COOKIE_HTTPONLY)
+
+    def test_logging_out_really_ends_access(self):
+        user = User.objects.create_superuser(
+            username="person", password="a-long-test-password"
+        )
+        self.client.force_login(user)
+        self.assertEqual(self.client.get("/admin/").status_code, 200)
+
+        self.client.post("/admin/logout/")
+
+        page = self.client.get("/admin/")
+        self.assertNotEqual(page.status_code, 200)
+
+
 class VisibilityTests(TestCase):
     """
     הדרישה: המערכת נגישה רק למורשים, ולא מופיעה בשום מנוע חיפוש.
