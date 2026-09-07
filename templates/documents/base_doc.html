@@ -190,8 +190,10 @@ ul.notes li{ margin-bottom:4pt; break-inside:avoid }
 
 <div class="paper {% if company.show_watermark %}with-mark{% endif %}">
 
-  {# הכותרות כאן משמשות לתצוגה במסך בלבד. בהדפסה הן מגיעות ממנוע
-     ההדפסה, כדי שיחזרו בכל עמוד. #}
+  {% comment %}
+    הכותרות כאן משמשות לתצוגה במסך בלבד. בהדפסה הן מגיעות ממנוע
+    ההדפסה עצמו, כדי שיחזרו בכל עמוד.
+  {% endcomment %}
   <div class="sheet-head">
     {% if logo_url %}<img src="{{ logo_url }}" alt="">{% endif %}
   </div>

@@ -17,10 +17,13 @@
 <h2>פרטי אימון</h2>
 <table class="details">
   <tbody>
+    {# שורה בלי ערך פשוט לא מוצגת — עדיף מקו מפריד ריק במסמך ללקוח #}
+    {% if training.date_range_display %}
     <tr>
       <td>תאריך אימון</td>
-      <td>{{ training.date_range_display|default:"—" }}</td>
+      <td>{{ training.date_range_display }}</td>
     </tr>
+    {% endif %}
     <tr>
       <td>שם נהג</td>
       <td>{{ trainee.full_name }}</td>

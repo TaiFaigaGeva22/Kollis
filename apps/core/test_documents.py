@@ -159,6 +159,19 @@ class FeedbackDocumentTests(DocumentFixture):
         self.assertIn("נדרש חיזוק בעולם השטח", body)
         self.assertIn("קשוב מאוד למדריך", body)
 
+    def test_no_template_syntax_leaks_into_the_document(self):
+        """
+        הערה שנכתבה בתחביר של שורה אחת אך נפרסה לשתי שורות אינה נחשבת
+        הערה, ונדפסה לתוך כל משוב מתחת ללוגו.
+        """
+        body = self.client.get(
+            f"/docs/feedback/{self.response.pk}/"
+        ).content.decode()
+
+        for marker in ("{#", "#}", "{%", "%}", "{{", "}}"):
+            with self.subTest(marker=marker):
+                self.assertNotIn(marker, body)
+
     def test_the_client_name_is_not_repeated_in_the_header(self):
         """
         הכותרת נבנית משם האימון והשורה השנייה מוסיפה את הלקוח, כך ששם
@@ -182,6 +195,17 @@ class FeedbackDocumentTests(DocumentFixture):
 
         self.assertIn("טויוטה היילקס ממוגן – פלסן רא״ם", body)
         self.assertIn("פורד רנג׳ר", body)
+
+    def test_the_date_row_is_left_out_when_the_training_has_no_dates(self):
+        self.training.start_date = None
+        self.training.end_date = None
+        self.training.save()
+
+        body = self.client.get(
+            f"/docs/feedback/{self.response.pk}/"
+        ).content.decode()
+
+        self.assertNotIn("תאריך אימון", body)
 
     def test_the_vehicle_row_is_left_out_when_none_are_chosen(self):
         self.training.vehicles.clear()
