@@ -10,20 +10,58 @@ admin.site.index_title = "ניהול"
 
 @admin.register(User)
 class UserAdmin(BaseUserAdmin):
-    list_display = ("username", "full_name", "role", "can_view_rates", "is_active", "is_staff")
-    list_filter = ("role", "can_view_rates", "is_active", "is_staff")
+    """
+    ניהול משתמשים פתוח רק למי שסומן «רשאי לנהל משתמשים והרשאות».
+
+    בלי ההגבלה הזאת כל מי שנכנס למערכת היה יכול ליצור לעצמו משתמש
+    נוסף או להעניק לעצמו כל הרשאה, ומידור התעריפים היה חסר משמעות.
+    למי שאין את ההרשאה, מסך המשתמשים לא מופיע כלל.
+    """
+
+    list_display = (
+        "username", "full_name", "role",
+        "can_manage_users", "can_view_rates", "is_active",
+    )
+    list_filter = ("role", "can_manage_users", "can_view_rates", "is_active", "is_staff")
     search_fields = ("username", "full_name", "email")
     ordering = ("username",)
 
     fieldsets = (
         (None, {"fields": ("username", "password")}),
         ("פרטים", {"fields": ("full_name", "email", "phone")}),
-        ("תפקיד והרשאות", {
-            "fields": ("role", "can_view_rates", "can_delete_records",
-                       "is_active", "is_staff", "is_superuser", "groups", "user_permissions"),
+        ("תפקיד וגישה", {"fields": ("role", "is_staff", "is_active")}),
+        ("הרשאות רגישות", {
+            "fields": ("can_manage_users", "can_view_rates", "can_delete_records"),
+            "description": "«ניהול משתמשים» מאפשר ליצור משתמשים ולשנות הרשאות. "
+                           "לתת רק לבעלי החברה.",
+        }),
+        ("מתקדם", {
+            "fields": ("is_superuser", "groups", "user_permissions"),
+            "classes": ("collapse",),
         }),
         ("תאריכים", {"fields": ("last_login", "date_joined")}),
     )
+
+    # -- מי בכלל רשאי להגיע לכאן --------------------------------
+
+    @staticmethod
+    def _may_manage(request) -> bool:
+        return bool(getattr(request.user, "can_manage_users", False))
+
+    def has_module_permission(self, request):
+        return self._may_manage(request)
+
+    def has_view_permission(self, request, obj=None):
+        return self._may_manage(request)
+
+    def has_add_permission(self, request):
+        return self._may_manage(request)
+
+    def has_change_permission(self, request, obj=None):
+        return self._may_manage(request)
+
+    def has_delete_permission(self, request, obj=None):
+        return self._may_manage(request)
     add_fieldsets = (
         ("פרטי המשתמש", {
             "classes": ("wide",),
@@ -37,9 +75,10 @@ class UserAdmin(BaseUserAdmin):
         }),
         ("תפקיד והרשאות", {
             "classes": ("wide",),
-            "fields": ("role", "is_staff", "can_view_rates", "can_delete_records"),
-            "description": "«רשאי לראות תעריפים ושכר» מיועד רק למי שאחראי על "
-                           "חישובי שכר. ברירת המחדל היא ללא.",
+            "fields": ("role", "is_staff", "can_manage_users",
+                       "can_view_rates", "can_delete_records"),
+            "description": "«ניהול משתמשים» ו«תעריפים ושכר» מיועדים לבעלי "
+                           "החברה בלבד. ברירת המחדל לשניהם היא ללא.",
         }),
     )
 

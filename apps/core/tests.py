@@ -23,7 +23,8 @@ class AdminScreensTests(TestCase):
 
     def setUp(self):
         self.admin = User.objects.create_superuser(
-            username="tester", password="a-long-test-password", full_name="בודק"
+            username="tester", password="a-long-test-password", full_name="בודק",
+            can_manage_users=True,
         )
         self.client.force_login(self.admin)
 
@@ -284,7 +285,7 @@ class NewUserTests(TestCase):
 
     def setUp(self):
         self.admin = User.objects.create_superuser(
-            username="owner", password="a-long-test-password"
+            username="owner", password="a-long-test-password", can_manage_users=True,
         )
         self.client.force_login(self.admin)
 
@@ -330,6 +331,7 @@ class NewUserTests(TestCase):
         form = page.context["adminform"].form
         self.assertFalse(form["can_view_rates"].initial)
         self.assertFalse(form["can_delete_records"].initial)
+        self.assertFalse(form["can_manage_users"].initial)
 
     def test_a_user_without_access_cannot_log_in(self):
         person = User.objects.create_user(
@@ -342,6 +344,98 @@ class NewUserTests(TestCase):
         page = self.client.get("/admin/")
         self.assertNotEqual(page.status_code, 200)
         self.assertFalse(person.is_staff)
+
+
+class UserManagementPermissionTests(TestCase):
+    """
+    רק מי שסומן «רשאי לנהל משתמשים» יכול ליצור משתמשים ולשנות הרשאות.
+    בלי זה כל מי שנכנס היה יכול להעניק לעצמו כל הרשאה.
+    """
+
+    def setUp(self):
+        self.owner = User.objects.create_superuser(
+            username="owner", password="a-long-test-password", can_manage_users=True,
+        )
+        self.staff = User.objects.create_user(
+            username="ops", password="a-long-test-password",
+            is_staff=True, is_superuser=True,
+        )
+
+    def test_an_owner_can_open_the_users_screen(self):
+        self.client.force_login(self.owner)
+
+        self.assertEqual(self.client.get("/admin/core/user/").status_code, 200)
+        self.assertEqual(self.client.get("/admin/core/user/add/").status_code, 200)
+
+    def test_a_superuser_without_the_flag_cannot_reach_the_users_screen(self):
+        """גם מנהל-על חסום — אחרת ההגבלה חסרת משמעות."""
+        self.client.force_login(self.staff)
+
+        self.assertNotEqual(self.client.get("/admin/core/user/").status_code, 200)
+        self.assertNotEqual(self.client.get("/admin/core/user/add/").status_code, 200)
+
+    def test_the_users_screen_is_hidden_from_the_menu(self):
+        self.client.force_login(self.staff)
+
+        body = self.client.get("/admin/").content.decode()
+
+        self.assertNotIn("/admin/core/user/", body)
+
+    def test_someone_without_the_flag_cannot_create_a_user(self):
+        self.client.force_login(self.staff)
+        before = User.objects.count()
+
+        self.client.post("/admin/core/user/add/", {
+            "username": "sneaky",
+            "password1": "a-long-brand-new-password",
+            "password2": "a-long-brand-new-password",
+            "role": Role.VIEWER,
+            "is_staff": "on",
+            "can_manage_users": "on",
+        })
+
+        self.assertEqual(User.objects.count(), before)
+
+    def test_the_flag_is_off_by_default(self):
+        person = User.objects.create_user(
+            username="plain", password="a-long-test-password"
+        )
+
+        self.assertFalse(person.can_manage_users)
+
+    def test_the_last_manager_cannot_drop_their_own_permission(self):
+        from django.core.exceptions import ValidationError
+
+        self.owner.can_manage_users = False
+
+        with self.assertRaises(ValidationError):
+            self.owner.full_clean()
+
+    def test_a_manager_can_step_down_once_another_exists(self):
+        User.objects.create_superuser(
+            username="second", password="a-long-test-password", can_manage_users=True,
+        )
+
+        self.owner.can_manage_users = False
+        self.owner.full_clean()   # לא אמור להרים שגיאה
+        self.owner.save()
+
+        self.owner.refresh_from_db()
+        self.assertFalse(self.owner.can_manage_users)
+
+    def test_the_permission_is_restored_if_nobody_has_it(self):
+        """רשת ביטחון: בלי מנהל משתמשים איש לא יכול לתקן הרשאות."""
+        from io import StringIO
+
+        from django.core.management import call_command
+
+        User.objects.update(can_manage_users=False)
+
+        call_command("bootstrap_admin", stdout=StringIO())
+
+        self.assertTrue(
+            User.objects.filter(can_manage_users=True, is_superuser=True).exists()
+        )
 
 
 class SessionSecurityTests(TestCase):

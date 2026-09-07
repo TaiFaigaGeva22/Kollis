@@ -40,7 +40,8 @@ class DocumentFixture(TestCase):
 
     def setUp(self):
         self.staff = User.objects.create_superuser(
-            username="reviewer", password="a-long-test-password", full_name="בקרה"
+            username="reviewer", password="a-long-test-password", full_name="בקרה",
+            can_manage_users=True,
         )
         self.client.force_login(self.staff)
 

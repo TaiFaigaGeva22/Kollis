@@ -4,6 +4,7 @@
 
 from django.conf import settings
 from django.contrib.auth.models import AbstractUser
+from django.core.exceptions import ValidationError
 from django.db import models
 from django.utils import timezone
 
@@ -52,12 +53,44 @@ class User(AbstractUser):
         help_text="מחיקה במערכת היא רכה — הרשומה נשמרת ומסומנת כמחוקה.",
     )
 
+    # בלי הפרדה כזאת, כל מי שנכנס למערכת יכול היה להעניק לעצמו כל הרשאה.
+    can_manage_users = models.BooleanField(
+        "רשאי לנהל משתמשים והרשאות",
+        default=False,
+        help_text="הוספת משתמשים, שינוי הרשאות ומחיקתם. מיועד לבעלי החברה "
+                  "בלבד. מי שאין לו סימון כאן לא רואה את מסך המשתמשים כלל.",
+    )
+
     class Meta:
         verbose_name = "משתמש"
         verbose_name_plural = "משתמשים"
 
     def __str__(self) -> str:
         return self.full_name or self.get_username()
+
+    def clean(self):
+        """
+        חייב להישאר לפחות מנהל משתמשים אחד.
+
+        אין גישה לטרמינל בשרת, ולכן הסרת ההרשאה מהאחרון שנותר הייתה
+        נועלת את כולם מחוץ לניהול המשתמשים בלי דרך חזרה.
+        """
+        super().clean()
+        if not self.pk or self.can_manage_users:
+            return
+
+        manager = type(self).objects.filter(pk=self.pk, can_manage_users=True)
+        if not manager.exists():
+            return
+
+        others = type(self).objects.filter(
+            can_manage_users=True, is_active=True
+        ).exclude(pk=self.pk)
+        if not others.exists():
+            raise ValidationError({
+                "can_manage_users": "זהו מנהל המשתמשים האחרון. צריך למנות "
+                                    "מנהל נוסף לפני שמסירים ממנו את ההרשאה.",
+            })
 
 
 # ---------------------------------------------------------------- בסיסים
