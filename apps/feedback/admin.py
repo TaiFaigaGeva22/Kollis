@@ -59,17 +59,29 @@ class CriterionAdmin(admin.ModelAdmin):
 
 class FeedbackFormCriterionInline(admin.TabularInline):
     """
-    בחירת הקריטריונים שייכנסו למשוב. מספיק לבחור מהמאגר —
-    הכותרת והפירוט מתמלאים לבד בשמירה.
+    בחירת הקריטריונים שייכנסו למשוב.
+
+    יש כאן שדה אחד בלבד: הקריטריון. הכותרת, הפירוט והסדר נשמרים לבד
+    בשמירה, ולכן אין מה להקליד. הנוסח מוצג לצד הבחירה כדי לראות בדיוק
+    מה יופיע למדריך.
     """
 
     model = FeedbackFormCriterion
     extra = 3
     autocomplete_fields = ("criterion",)
-    fields = ("order", "criterion", "title_snapshot", "description_snapshot")
+    fields = ("criterion", "preview_display", "order")
+    readonly_fields = ("preview_display",)
     ordering = ("order",)
     verbose_name = "קריטריון במשוב"
     verbose_name_plural = "קריטריונים במשוב — לבחור מהמאגר ולשמור"
+
+    @admin.display(description="כפי שיופיע במשוב")
+    def preview_display(self, obj):
+        if not obj.pk:
+            return tag("ייקבע לפי הקריטריון שייבחר", GREY)
+        if not obj.preview:
+            return tag("הקריטריון נמחק מהמאגר", RED)
+        return obj.preview
 
 
 def assignment_message(assignment) -> str:

@@ -199,18 +199,32 @@ class FeedbackFormCriterion(models.Model):
 
     def save(self, *args, **kwargs):
         """
-        ממלא את הנוסח מהמאגר כשהוא לא הוזן.
+        ממלא לבד את כל מה שאפשר: הנוסח מהמאגר, והסדר לפי מה שכבר קיים.
 
-        בלי זה, קריטריון שנבחר מהמאגר במסך התבנית היה נשמר בלי כותרת
-        ובלי פירוט, והמדריך היה מקבל שורה ריקה. הנוסח נשמר פעם אחת
-        ולא מתעדכן אחר כך, כדי שעריכת המאגר לא תשנה משובים קיימים.
+        בלי זה, קריטריון שנבחר מהמאגר היה נשמר בלי כותרת ובלי פירוט,
+        והמדריך היה מקבל שורה ריקה. הנוסח נשמר פעם אחת ולא מתעדכן
+        אחר כך, כדי שעריכת המאגר לא תשנה משובים קיימים.
         """
         if self.criterion is not None:
             if not (self.title_snapshot or "").strip():
                 self.title_snapshot = self.criterion.title
             if not (self.description_snapshot or "").strip():
                 self.description_snapshot = self.criterion.description
+
+        if not self.order and self.form_id:
+            highest = FeedbackFormCriterion.objects.filter(
+                form_id=self.form_id
+            ).exclude(pk=self.pk).aggregate(models.Max("order"))["order__max"]
+            self.order = (highest or 0) + 1
+
         super().save(*args, **kwargs)
+
+    @property
+    def preview(self) -> str:
+        """הנוסח שיוצג למדריך ובמסמך."""
+        if self.description_snapshot:
+            return f"{self.title_snapshot} — {self.description_snapshot}"
+        return self.title_snapshot
 
     @property
     def full_text(self) -> str:

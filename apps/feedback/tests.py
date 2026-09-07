@@ -743,6 +743,57 @@ class CriterionBankTests(TestCase):
         self.assertIn('class="crit-title">בדיקות מקדימות לנהיגה', body)
         self.assertIn('class="crit-desc">נוזלים תא מנוע, גלגלים, אורות', body)
 
+    def test_adding_a_criterion_needs_nothing_but_the_choice(self):
+        """
+        במסך התבנית בוחרים קריטריון וזהו. אין כותרת להקליד, אין פירוט
+        ואין סדר — הכל נשמר לבד.
+        """
+        criterion = Criterion.objects.create(
+            title="נהיגה בכביש מהיר", description="צפי ותכנון, מיקום נכון בכביש",
+        )
+        customer = Client.objects.create(name="לקוח")
+        project = Project.objects.create(name="פרויקט", client=customer)
+        training = Training.objects.create(project=project, name="אימון")
+        form = FeedbackForm.objects.create(training=training)
+
+        item = FeedbackFormCriterion.objects.create(form=form, criterion=criterion)
+
+        self.assertEqual(item.title_snapshot, "נהיגה בכביש מהיר")
+        self.assertEqual(item.description_snapshot, "צפי ותכנון, מיקום נכון בכביש")
+        self.assertEqual(item.order, 1)
+        self.assertEqual(
+            item.preview, "נהיגה בכביש מהיר — צפי ותכנון, מיקום נכון בכביש"
+        )
+
+    def test_criteria_keep_the_order_they_were_added_in(self):
+        customer = Client.objects.create(name="לקוח")
+        project = Project.objects.create(name="פרויקט", client=customer)
+        training = Training.objects.create(project=project, name="אימון")
+        form = FeedbackForm.objects.create(training=training)
+
+        for name in ("ראשון", "שני", "שלישי"):
+            FeedbackFormCriterion.objects.create(
+                form=form, criterion=Criterion.objects.create(title=name)
+            )
+
+        self.assertEqual(
+            list(form.items.values_list("title_snapshot", flat=True)),
+            ["ראשון", "שני", "שלישי"],
+        )
+        self.assertEqual(list(form.items.values_list("order", flat=True)), [1, 2, 3])
+
+    def test_an_explicit_order_is_respected(self):
+        customer = Client.objects.create(name="לקוח")
+        project = Project.objects.create(name="פרויקט", client=customer)
+        training = Training.objects.create(project=project, name="אימון")
+        form = FeedbackForm.objects.create(training=training)
+
+        item = FeedbackFormCriterion.objects.create(
+            form=form, criterion=Criterion.objects.create(title="ידני"), order=7,
+        )
+
+        self.assertEqual(item.order, 7)
+
     def test_old_rows_are_completed_by_the_backfill(self):
         """
         תבניות שנבנו לפני שהמילוי האוטומטי נוסף נשארו עם שדות ריקים.
