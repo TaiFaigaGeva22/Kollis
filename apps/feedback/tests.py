@@ -291,6 +291,15 @@ class InstructorAddsTraineesTests(FeedbackFlowTests):
         self.form.instructor_adds_trainees = True
         self.form.save()
 
+    def test_the_instructor_enters_names_by_default(self):
+        """
+        זה מצב העבודה הרגיל: רשימת החניכים לא מוכנה לפני השליחה.
+        משוב חדש נוצר עם הסימון דלוק, בלי שצריך לזכור לסמן.
+        """
+        fresh = FeedbackForm.objects.create(training=self.training)
+
+        self.assertTrue(fresh.instructor_adds_trainees)
+
     def test_the_name_screen_is_closed_unless_enabled(self):
         self.form.instructor_adds_trainees = False
         self.form.save()
@@ -298,6 +307,20 @@ class InstructorAddsTraineesTests(FeedbackFlowTests):
         page = self.client.get(f"/f/{self.token}/new/")
 
         self.assertEqual(page.status_code, 302)
+
+    def test_an_empty_list_tells_the_instructor_what_to_do(self):
+        """
+        מסך ריק שאומר «לחיצה על שם פותחת את המשוב שלו» כשאין אף שם
+        הוא מבוי סתום. ההנחיה חייבת להתאים למצב.
+        """
+        self.training.enrollments.all().delete()
+        self.training.expected_trainees = None
+        self.training.save()
+
+        body = self.client.get(f"/f/{self.token}/").content.decode()
+
+        self.assertNotIn("לחיצה על שם פותחת", body)
+        self.assertIn("אפשר להוסיף", body)
 
     def test_the_name_screen_opens_when_enabled(self):
         page = self.client.get(f"/f/{self.token}/new/")
