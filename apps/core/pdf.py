@@ -14,8 +14,10 @@
 from __future__ import annotations
 
 import base64
+from contextlib import contextmanager
 from functools import lru_cache
 from pathlib import Path
+from typing import Iterable, Iterator
 
 from django.contrib.staticfiles import finders
 from django.template.loader import render_to_string
@@ -51,14 +53,14 @@ def static_data_uri(path: str) -> str:
     return f"data:{media_type};base64,{base64.b64encode(raw).decode()}"
 
 
-def html_to_pdf(
-    html: str,
-    *,
-    landscape: bool = False,
-    header_html: str = "",
-    footer_html: str = "",
-) -> bytes:
-    """ממיר מחרוזת HTML ל-PDF בגודל A4."""
+@contextmanager
+def _printer() -> Iterator:
+    """
+    מנוע ההדפסה, פתוח פעם אחת.
+
+    הפעלת Chromium היא החלק היקר בתהליך. כשמפיקים כמה מסמכים ברצף
+    עדיף לפתוח אותו פעם אחת ולהדפיס דרכו את כולם.
+    """
     try:
         from playwright.sync_api import sync_playwright
     except ImportError as exc:  # pragma: no cover - תלוי בסביבה
@@ -68,27 +70,44 @@ def html_to_pdf(
             "  python -m playwright install chromium"
         ) from exc
 
-    repeats_letterhead = bool(header_html or footer_html)
-
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch()
         try:
-            page = browser.new_page()
-            page.set_content(html, wait_until="load")
-            # להמתין לטעינת הגופנים, אחרת העברית עלולה לצאת בגופן חלופי
-            page.evaluate("() => document.fonts.ready")
-            return page.pdf(
-                format="A4",
-                landscape=landscape,
-                print_background=True,
-                margin=LANDSCAPE_MARGINS if landscape else PAGE_MARGINS,
-                prefer_css_page_size=landscape,
-                display_header_footer=repeats_letterhead,
-                header_template=header_html or "<span></span>",
-                footer_template=footer_html or "<span></span>",
-            )
+            yield browser.new_page()
         finally:
             browser.close()
+
+
+def _print_one(page, html: str, *, landscape: bool,
+               header_html: str, footer_html: str) -> bytes:
+    page.set_content(html, wait_until="load")
+    # להמתין לטעינת הגופנים, אחרת העברית עלולה לצאת בגופן חלופי
+    page.evaluate("() => document.fonts.ready")
+    return page.pdf(
+        format="A4",
+        landscape=landscape,
+        print_background=True,
+        margin=LANDSCAPE_MARGINS if landscape else PAGE_MARGINS,
+        prefer_css_page_size=landscape,
+        display_header_footer=bool(header_html or footer_html),
+        header_template=header_html or "<span></span>",
+        footer_template=footer_html or "<span></span>",
+    )
+
+
+def html_to_pdf(
+    html: str,
+    *,
+    landscape: bool = False,
+    header_html: str = "",
+    footer_html: str = "",
+) -> bytes:
+    """ממיר מחרוזת HTML ל-PDF בגודל A4."""
+    with _printer() as page:
+        return _print_one(
+            page, html,
+            landscape=landscape, header_html=header_html, footer_html=footer_html,
+        )
 
 
 def render_pdf(
@@ -115,6 +134,49 @@ def render_pdf(
         header_html=header_html,
         footer_html=footer_html,
     )
+
+
+def render_pdf_many(
+    documents: Iterable[tuple[str, str, dict]],
+    *,
+    landscape: bool = False,
+    letterhead: bool = True,
+) -> list[tuple[str, bytes]]:
+    """
+    מרנדר כמה מסמכים בהפעלה אחת של מנוע ההדפסה.
+
+    documents — רצף של (שם הקובץ, שם התבנית, ההקשר).
+    מחזיר זוגות של (שם הקובץ, תוכן ה-PDF), לפי הסדר שנמסר.
+
+    כל ה-HTML נבנה מראש, לפני פתיחת המנוע: המנוע רץ בלולאת אירועים
+    משלו, ובתוכה Django חוסם כל פנייה למסד הנתונים.
+    """
+    prepared = []
+    for name, template_name, context in documents:
+        header_html = footer_html = ""
+        if letterhead:
+            header_html = render_to_string("documents/letterhead_header.html", context)
+            footer_html = render_to_string("documents/letterhead_footer.html", context)
+        prepared.append(
+            (name, render_to_string(template_name, context), header_html, footer_html)
+        )
+
+    if not prepared:
+        return []
+
+    with _printer() as page:
+        return [
+            (
+                name,
+                _print_one(
+                    page, html,
+                    landscape=landscape,
+                    header_html=header_html,
+                    footer_html=footer_html,
+                ),
+            )
+            for name, html, header_html, footer_html in prepared
+        ]
 
 
 def safe_filename(*parts: str) -> str:

@@ -1,4 +1,4 @@
-from django.contrib import admin
+from django.contrib import admin, messages
 from django.urls import reverse
 from django.utils.html import format_html
 
@@ -245,7 +245,7 @@ class FeedbackResponseAdmin(admin.ModelAdmin):
         "submitted_at", "approved_at", "approved_by", "sent_at",
         "missing_display", "document_links",
     )
-    actions = ["approve_selected"]
+    actions = ["download_pdf_selected", "approve_selected"]
 
     fieldsets = (
         (None, {"fields": ("assignment", "enrollment", "status")}),
@@ -289,6 +289,41 @@ class FeedbackResponseAdmin(admin.ModelAdmin):
         if not problems:
             return tag("הכל מלא", GREEN)
         return bullet_list(problems, AMBER)
+
+    @admin.action(description="הורדת המשובים שנבחרו — קובץ PDF נפרד לכל אחד")
+    def download_pdf_selected(self, request, queryset):
+        """
+        מסמנים משובים ברשימה ומורידים את כולם בפעם אחת.
+
+        הקבצים יורדים כחבילה אחת (ZIP), ובתוכה כל משוב הוא קובץ PDF
+        בפני עצמו — כדי שאפשר יהיה לשלוח לכל חניך את שלו. הדפדפן
+        אינו מאפשר להוריד עשרות קבצים נפרדים בלחיצה אחת.
+        """
+        from apps.core.pdf import PdfEngineUnavailable
+        from apps.core.views import BUNDLE_LIMIT, feedback_pdf_bundle
+
+        responses = list(
+            queryset.select_related(
+                "assignment__form__training__project__client",
+                "assignment__instructor",
+                "enrollment__trainee",
+            ).order_by("assignment__form__training", "enrollment__serial")
+        )
+
+        if len(responses) > BUNDLE_LIMIT:
+            self.message_user(
+                request,
+                f"נבחרו {len(responses)} משובים. אפשר להוריד עד {BUNDLE_LIMIT} "
+                f"בפעם אחת — כדאי לסמן פחות ולחזור על הפעולה.",
+                level=messages.WARNING,
+            )
+            return None
+
+        try:
+            return feedback_pdf_bundle(responses, actor=request.user)
+        except PdfEngineUnavailable as exc:
+            self.message_user(request, str(exc), level=messages.ERROR)
+            return None
 
     @admin.action(description="אישור המשובים שנבחרו")
     def approve_selected(self, request, queryset):

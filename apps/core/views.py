@@ -8,6 +8,9 @@
 הגישה למורשי המערכת בלבד. כל צפייה נרשמת ביומן הפעולות (דרישה 11.6).
 """
 
+import io
+import zipfile
+
 from django.contrib.admin.views.decorators import staff_member_required
 from django.http import HttpResponse
 from django.shortcuts import get_object_or_404
@@ -19,7 +22,13 @@ from apps.feedback.models import FeedbackResponse, NoteType
 from apps.summaries.models import TrainingSummary
 
 from .models import AuditAction, AuditLog
-from .pdf import PdfEngineUnavailable, render_pdf, safe_filename, static_data_uri
+from .pdf import (
+    PdfEngineUnavailable,
+    render_pdf,
+    render_pdf_many,
+    safe_filename,
+    static_data_uri,
+)
 
 
 def _letterhead() -> dict:
@@ -48,6 +57,64 @@ def _pdf_response(pdf_bytes: bytes, filename: str) -> HttpResponse:
     quoted = iri_to_uri(f"{filename}.pdf")
     response["Content-Disposition"] = f"attachment; filename*=UTF-8''{quoted}"
     return response
+
+
+# מספר המשובים בהורדה אחת. כל מסמך לוקח כשנייה, והשרת מנתק בקשה
+# שנמשכת יותר משתי דקות — עדיף לעצור עם הסבר מאשר להיתקע באמצע.
+BUNDLE_LIMIT = 40
+
+
+def _zip_response(files: list[tuple[str, bytes]], filename: str) -> HttpResponse:
+    """
+    אורז קבצים לחבילה אחת להורדה.
+
+    כל מסמך נשאר קובץ נפרד בתוך החבילה — לא מסמך אחד ארוך — כדי
+    שאפשר יהיה לשלוח כל משוב לחניך שלו.
+    """
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as bundle:
+        for name, content in files:
+            bundle.writestr(name, content)
+
+    response = HttpResponse(buffer.getvalue(), content_type="application/zip")
+    quoted = iri_to_uri(f"{filename}.zip")
+    response["Content-Disposition"] = f"attachment; filename*=UTF-8''{quoted}"
+    return response
+
+
+def feedback_pdf_bundle(responses, *, actor) -> HttpResponse:
+    """
+    כמה משובים בהורדה אחת, כל אחד כקובץ PDF נפרד.
+
+    משמש את הפעולה הקבוצתית במסך המשובים. הרינדור נעשה בהפעלה אחת
+    של מנוע ההדפסה, ולכן עשרה משובים אינם לוקחים פי עשרה מאחד.
+    """
+    documents = []
+    used_names: set[str] = set()
+    for response in responses:
+        name = safe_filename(
+            "משוב",
+            response.enrollment.trainee.full_name,
+            response.enrollment.training.name,
+        )
+        # שני חניכים באותו שם היו דורסים זה את הקובץ של זה
+        unique, serial = name, 2
+        while f"{unique}.pdf" in used_names:
+            unique, serial = f"{name} ({serial})", serial + 1
+        used_names.add(f"{unique}.pdf")
+        documents.append(
+            (f"{unique}.pdf", "documents/feedback_doc.html",
+             _feedback_context(response, preview=False))
+        )
+
+    files = render_pdf_many(documents)
+
+    for response in responses:
+        AuditLog.record(actor=actor, action=AuditAction.VIEW, obj=response,
+                        note="הורדת PDF במסגרת הורדה קבוצתית")
+
+    stamp = timezone.localtime().strftime("%Y-%m-%d")
+    return _zip_response(files, safe_filename("משובים", stamp))
 
 
 def _engine_error(exc: PdfEngineUnavailable) -> HttpResponse:

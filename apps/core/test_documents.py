@@ -663,3 +663,138 @@ class FilenameTests(TestCase):
 
     def test_empty_input_still_produces_a_name(self):
         self.assertEqual(safe_filename("", "   "), "document")
+
+
+class BulkFeedbackDownloadTests(DocumentFixture):
+    """
+    סימון כמה משובים ברשימה והורדתם בפעם אחת.
+
+    הדרישה: כל משוב יורד כקובץ בפני עצמו ולא כמסמך אחד מחובר. הדפדפן
+    אינו מוריד עשרות קבצים בלחיצה אחת, ולכן הם יורדים כחבילה שבתוכה
+    קובץ PDF לכל חניך.
+    """
+
+    URL = "/admin/feedback/feedbackresponse/"
+
+    def setUp(self):
+        super().setUp()
+        self.extra = []
+        for name in ["חיים כהן", "תומר קדמי"]:
+            trainee = Trainee.objects.create(full_name=name)
+            enrollment = Enrollment.objects.create(
+                training=self.training, trainee=trainee, serial=len(self.extra) + 2
+            )
+            response = FeedbackResponse.objects.create(
+                assignment=self.response.assignment,
+                enrollment=enrollment,
+                status=ResponseStatus.APPROVED,
+            )
+            response.ratings.create(form_criterion=self.item, score=4)
+            self.extra.append(response)
+
+    def _skip_without_engine(self):
+        try:
+            from playwright.sync_api import sync_playwright  # noqa: F401
+        except ImportError:
+            self.skipTest("Playwright אינו מותקן")
+
+    def _download(self, responses):
+        return self.client.post(
+            self.URL,
+            {
+                "action": "download_pdf_selected",
+                "_selected_action": [str(r.pk) for r in responses],
+            },
+        )
+
+    def _bundle(self, page):
+        import io
+        import zipfile
+
+        return zipfile.ZipFile(io.BytesIO(page.content))
+
+    def test_the_action_appears_on_the_list_screen(self):
+        body = self.client.get(self.URL).content.decode()
+
+        self.assertIn("download_pdf_selected", body)
+        self.assertIn("קובץ PDF נפרד לכל אחד", body)
+
+    def test_each_feedback_is_a_file_of_its_own(self):
+        self._skip_without_engine()
+
+        chosen = [self.response] + self.extra
+        page = self._download(chosen)
+
+        self.assertEqual(page["Content-Type"], "application/zip")
+        bundle = self._bundle(page)
+        self.assertEqual(len(bundle.namelist()), len(chosen))
+        for name in bundle.namelist():
+            with self.subTest(file=name):
+                self.assertTrue(name.endswith(".pdf"))
+                self.assertTrue(bundle.read(name).startswith(b"%PDF"))
+
+    def test_the_file_name_says_whose_feedback_it_is(self):
+        self._skip_without_engine()
+
+        bundle = self._bundle(self._download([self.response] + self.extra))
+
+        names = " | ".join(bundle.namelist())
+        self.assertIn("שמואל פלהיימר", names)
+        self.assertIn("חיים כהן", names)
+        self.assertIn("תומר קדמי", names)
+
+    def test_two_trainees_with_the_same_name_do_not_overwrite_each_other(self):
+        self._skip_without_engine()
+
+        twin = Trainee.objects.create(full_name="שמואל פלהיימר")
+        enrollment = Enrollment.objects.create(
+            training=self.training, trainee=twin, serial=9
+        )
+        second = FeedbackResponse.objects.create(
+            assignment=self.response.assignment, enrollment=enrollment,
+            status=ResponseStatus.APPROVED,
+        )
+
+        bundle = self._bundle(self._download([self.response, second]))
+
+        self.assertEqual(len(bundle.namelist()), 2)
+        self.assertEqual(len(set(bundle.namelist())), 2)
+
+    def test_a_single_selected_feedback_still_works(self):
+        self._skip_without_engine()
+
+        bundle = self._bundle(self._download([self.response]))
+
+        self.assertEqual(len(bundle.namelist()), 1)
+
+    def test_the_download_is_written_to_the_audit_log(self):
+        self._skip_without_engine()
+        from .models import AuditLog
+
+        before = AuditLog.objects.count()
+
+        self._download([self.response] + self.extra)
+
+        self.assertEqual(AuditLog.objects.count(), before + 3)
+
+    def test_too_many_at_once_stops_with_an_explanation(self):
+        """עדיף להיעצר עם הסבר מאשר שהשרת ינתק את הבקשה באמצע."""
+        from apps.core.views import BUNDLE_LIMIT
+
+        many = [self.response]
+        for number in range(BUNDLE_LIMIT):
+            trainee = Trainee.objects.create(full_name=f"חניך {number}")
+            enrollment = Enrollment.objects.create(
+                training=self.training, trainee=trainee, serial=100 + number
+            )
+            many.append(
+                FeedbackResponse.objects.create(
+                    assignment=self.response.assignment, enrollment=enrollment
+                )
+            )
+
+        page = self._download(many)
+
+        self.assertEqual(page.status_code, 302)      # חזרה לרשימה עם הודעה
+        message = str(list(page.wsgi_request._messages)[0])
+        self.assertIn(str(BUNDLE_LIMIT), message)
