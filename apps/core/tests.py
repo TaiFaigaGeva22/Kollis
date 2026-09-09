@@ -543,3 +543,56 @@ class TrainingHistoryTests(TestCase):
             Enrollment.objects.create(training=training, trainee=trainee)
 
         self.assertEqual(trainee.enrollments.count(), 2)
+
+
+class DraftRescueTests(TestCase):
+    """
+    רשת הביטחון מול כיבוי השרת בשכבה החינמית: דופק שמונע ממנו
+    להירדם, וטיוטה מקומית בדפדפן שאפשר לשחזר.
+    """
+
+    def test_the_heartbeat_answers_without_a_login(self):
+        """הדופק פועל גם מהטופס של המדריך, שאין בו התחברות."""
+        answer = self.client.get("/ping/")
+
+        self.assertEqual(answer.status_code, 204)
+        self.assertEqual(answer["Cache-Control"], "no-store")
+
+    def test_the_heartbeat_does_not_touch_the_database(self):
+        from django.db import connection
+
+        with self.assertNumQueries(0, using=connection.alias):
+            self.client.get("/ping/")
+
+    def test_the_login_screen_is_left_out(self):
+        """
+        אין להציע שחזור טיוטה למסך כניסה, ואין לשמור ממנו שם משתמש.
+        הסימן שהסקריפט מזהה לפיו חייב להישאר בדף.
+        """
+        body = self.client.get("/admin/login/").content.decode()
+
+        self.assertIn('id="login-form"', body)
+
+    def test_the_instructor_form_carries_the_rescue(self):
+        """המסך שממולא בשטח הוא החשוף ביותר לניתוק באמצע."""
+        from apps.feedback.models import FeedbackAssignment, FeedbackForm
+        from apps.training.models import Enrollment, Trainee
+
+        client = Client.objects.create(name="לקוח")
+        project = Project.objects.create(name="פרויקט", client=client)
+        training = Training.objects.create(project=project, name="אימון")
+        form = FeedbackForm.objects.create(training=training)
+        form.add_criterion(Criterion.objects.create(title="קריטריון"), order=1)
+        assignment = FeedbackAssignment.objects.create(
+            form=form, instructor=Instructor.objects.create(full_name="מדריך")
+        )
+        enrollment = Enrollment.objects.create(
+            training=training, trainee=Trainee.objects.create(full_name="חניך"), serial=1
+        )
+
+        body = self.client.get(
+            f"/f/{assignment.token}/t/{enrollment.pk}/"
+        ).content.decode()
+
+        self.assertIn("data-rescue", body)
+        self.assertIn("kollis-rescue.js", body)

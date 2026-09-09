@@ -262,9 +262,53 @@ input[type=number]:focus, textarea:focus, select:focus {
     font-weight: 600;
 }
 
+/*
+   שורת הפעולות נצמדת לתחתית החלון בטפסים ארוכים, כך שכפתור השמירה
+   תמיד בהישג יד ואי אפשר לגלול ולשכוח לשמור.
+*/
 .submit-row {
     background: var(--kollis-cream);
     border-radius: 8px;
+    position: sticky;
+    bottom: 0;
+    z-index: 20;
+    box-shadow: 0 -6px 18px -12px rgba(18, 33, 24, .55);
+    border-top: 1px solid var(--hairline-color);
+}
+
+/* פס שחזור הטיוטה */
+.kollis-draft {
+    position: sticky;
+    top: 0;
+    z-index: 30;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
+    margin: 0 0 14px;
+    padding: 11px 16px;
+    border-radius: 8px;
+    background: #f8f0dc;
+    border: 1px solid #e0cfa4;
+    color: #6b4708;
+    font-size: 14px;
+}
+
+.kollis-draft button {
+    border: 1px solid #c9ab6b;
+    background: #fff;
+    color: #6b4708;
+    border-radius: 6px;
+    padding: 5px 12px;
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.kollis-draft button.primary {
+    background: var(--kollis-green);
+    border-color: var(--kollis-green);
+    color: #fff;
 }
 
 /* ---------- מסך ההתחברות ---------- */

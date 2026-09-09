@@ -24,7 +24,7 @@
 </div>
 {% endif %}
 
-<form method="post" id="feedbackForm">
+<form method="post" id="feedbackForm" data-rescue>
   {% csrf_token %}
 
   {% for rating in ratings %}

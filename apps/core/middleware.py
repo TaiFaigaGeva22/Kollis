@@ -64,3 +64,16 @@ class NoIndexMiddleware:
 def robots_txt(request):
     """אוסר על כל סורק לגשת לכל כתובת במערכת."""
     return HttpResponse("User-agent: *\nDisallow: /\n", content_type="text/plain")
+
+
+def ping(request):
+    """
+    תשובה ריקה וזולה, בלי גישה למסד הנתונים.
+
+    בשכבת האירוח החינמית השרת נכבה אחרי כרבע שעה בלי בקשות. כל עוד
+    טופס פתוח במסך, הדפדפן פונה לכאן מדי כמה דקות כדי שהשרת לא ייכבה
+    באמצע עבודה ושמירה לא תיכשל.
+    """
+    response = HttpResponse(status=204)
+    response["Cache-Control"] = "no-store"
+    return response

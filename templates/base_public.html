@@ -20,6 +20,13 @@
   --radius:12px;
   --body:"Assistant","Segoe UI",system-ui,sans-serif;
 }
+/* שחזור טיוטה — נשמרת בדפדפן של המדריך בלבד */
+.kollis-draft{position:sticky;top:0;z-index:30;display:flex;align-items:center;
+  gap:12px;flex-wrap:wrap;margin:0 0 14px;padding:11px 14px;border-radius:var(--radius);
+  background:var(--amber-soft);border:1px solid #E0CFA4;color:var(--amber);font-size:14px}
+.kollis-draft button{border:1px solid #C9AB6B;background:var(--surface);color:var(--amber);
+  border-radius:8px;padding:6px 12px;font:inherit;font-weight:600;cursor:pointer}
+.kollis-draft button.primary{background:var(--green);border-color:var(--green);color:#fff}
 *{box-sizing:border-box}
 html{direction:rtl}
 body{
@@ -158,6 +165,12 @@ footer{text-align:center; color:var(--ink-3); font-size:13px; padding:24px 0}
 </div>
 
 {% block stickybar %}{% endblock %}
+
+{% comment %}
+רשת ביטחון למדריך: דופק שמונע מהשרת להירדם באמצע המילוי, טיוטה
+מקומית בדפדפן שלו, ואזהרה ביציאה עם שינויים שלא נשמרו.
+{% endcomment %}
+<script src="{% static 'admin/js/kollis-rescue.js' %}" defer></script>
 
 </body>
 </html>
