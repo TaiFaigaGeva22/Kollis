@@ -16,6 +16,7 @@ from django.db import transaction
 from apps.feedback.models import Criterion, FeedbackAssignment, FeedbackForm
 from apps.training.models import (
     Client,
+    Course,
     Enrollment,
     Instructor,
     Project,
@@ -81,11 +82,13 @@ class Command(BaseCommand):
             },
         )
 
+        # שם האימון יושב במאגר, כי אותו מחזור חוזר בתאריכים נוספים
+        course, _ = Course.objects.get_or_create(name=f"{PREFIX}מחזור אוגוסט")
         training, _ = Training.objects.get_or_create(
             project=project,
-            name=f"{PREFIX}מחזור אוגוסט",
+            course=course,
+            start_date=date(2026, 8, 25),
             defaults={
-                "start_date": date(2026, 8, 25),
                 "end_date": date(2026, 8, 26),
                 "expected_trainees": 4,
             },
@@ -144,8 +147,9 @@ class Command(BaseCommand):
 
     def _clear(self):
         counts = []
-        # מחיקת הפרויקט גוררת את האימונים, ואיתם את תבניות המשוב
-        for model in (Training, Project):
+        # מחיקת הפרויקט גוררת את האימונים, ואיתם את תבניות המשוב.
+        # שם האימון נמחק אחרון, כי המופעים מגינים עליו.
+        for model in (Training, Project, Course):
             deleted = 0
             for obj in model.objects.filter(name__startswith=PREFIX):
                 obj.delete()

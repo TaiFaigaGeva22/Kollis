@@ -124,6 +124,24 @@ class FeedbackForm(TimeStampedModel):
     def __str__(self) -> str:
         return self.display_title
 
+    def clean(self):
+        """
+        חוסם פתיחת משוב שני על מופע אימון שכבר הוגשו עליו משובים.
+
+        אותו שם אימון חוזר בימים שונים עם קבוצות אחרות. מי שבוחר את
+        המופע הישן במקום לפתוח חדש, שולח למדריך קישור שמציג גם את
+        החניכים והמשובים של הסבב הקודם — וזה בדיוק מה שקרה בפועל.
+        """
+        super().clean()
+        if self.pk or self.training_id is None:
+            return
+        if self.training.has_submitted_feedback:
+            raise ValidationError({
+                "training": "על המופע הזה כבר הוגשו משובים. אם מדובר בקבוצה "
+                            "חדשה ביום אחר — צריך לפתוח מופע חדש של האימון, "
+                            "אחרת המדריך יראה גם את המשובים הקודמים.",
+            })
+
     # -- נשלף מהאימון, לא מוזן שוב ------------------------------
 
     @property

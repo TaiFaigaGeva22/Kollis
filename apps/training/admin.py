@@ -5,6 +5,7 @@ from apps.core.admin_utils import AMBER, GREEN, GREY, links, tag
 
 from .models import (
     Client,
+    Course,
     Enrollment,
     Instructor,
     InstructorDocument,
@@ -24,6 +25,20 @@ class TrainingTypeAdmin(admin.ModelAdmin):
     list_display = ("name", "short_code", "is_active", "order")
     list_editable = ("short_code", "is_active", "order")
     search_fields = ("name",)
+
+
+@admin.register(Course)
+class CourseAdmin(admin.ModelAdmin):
+    """מאגר שמות האימונים — נבחרים מרשימה במקום להיכתב מחדש בכל פעם."""
+
+    list_display = ("name", "is_active", "order", "occurrences")
+    list_editable = ("is_active", "order")
+    list_filter = ("is_active",)
+    search_fields = ("name", "notes")
+
+    @admin.display(description="מופעים")
+    def occurrences(self, obj):
+        return obj.trainings.count()
 
 
 @admin.register(Vehicle)
@@ -120,7 +135,8 @@ class TrainingInline(admin.TabularInline):
     model = Training
     extra = 0
     show_change_link = True
-    fields = ("name", "start_date", "end_date", "expected_trainees")
+    autocomplete_fields = ("course",)
+    fields = ("course", "start_date", "end_date", "expected_trainees")
 
 
 @admin.register(Project)
@@ -167,26 +183,29 @@ class ProjectAdmin(admin.ModelAdmin):
 @admin.register(Training)
 class TrainingAdmin(admin.ModelAdmin):
     list_display = (
-        "name", "client_display", "training_type", "start_date", "end_date",
-        "trainee_count", "instructor_count", "feedback_display",
+        "course", "client_display", "start_date", "end_date",
+        "trainee_count", "instructor_count", "round_state", "feedback_display",
     )
-    list_filter = ("project__training_type", "project__client", "start_date")
-    search_fields = ("name", "project__name", "project__client__name")
-    autocomplete_fields = ("project",)
+    list_filter = ("project__training_type", "project__client", "course", "start_date")
+    search_fields = ("name", "course__name", "project__name", "project__client__name")
+    autocomplete_fields = ("project", "course")
     filter_horizontal = ("vehicles",)
     inlines = [TrainingDayInline, TrainingAssignmentInline, EnrollmentInline]
     readonly_fields = ("inherited_display", "feedback_display")
     fieldsets = (
         (None, {
-            "fields": ("project", "name"),
-            "description": "שם האימון הוא מה שיופיע ללקוח. אין צורך לכלול "
-                           "בו את שם הלקוח.",
+            "fields": ("project", "course"),
+            "description": "השם נבחר מהמאגר. אותו שם יכול לחזור בכמה תאריכים — "
+                           "כל תאריך הוא מופע נפרד עם חניכים ומשובים משלו.",
         }),
         ("מהפרויקט", {
             "fields": ("inherited_display",),
             "description": "סוג ההדרכה והמיקום נקבעים בפרויקט וחלים כאן.",
         }),
-        ("מתי", {"fields": ("start_date", "end_date")}),
+        ("מתי", {
+            "fields": ("start_date", "end_date"),
+            "description": "התאריך הוא שמבדיל בין מופע למופע של אותו שם אימון.",
+        }),
         ("רכבים והיקף", {"fields": ("vehicles", "expected_trainees")}),
         ("משוב", {"fields": ("feedback_display",)}),
         ("תעודה", {
@@ -217,16 +236,33 @@ class TrainingAdmin(admin.ModelAdmin):
     def feedback_display(self, obj):
         if not obj.pk:
             return "—"
+        new_round = ("פתיחת סבב חדש (יום אחר, קבוצה אחרת)",
+                     reverse("admin:training_training_new_round", args=[obj.pk]))
+
         existing = obj.feedback_forms.first()
         if existing:
-            return links((
-                f"פתיחת המשוב ({existing.items.count()} קריטריונים)",
-                reverse("admin:feedback_feedbackform_change", args=[existing.pk]),
-            ))
-        return links((
-            "יצירת משוב לאימון הזה",
-            reverse("admin:training_training_create_feedback", args=[obj.pk]),
-        ))
+            return links(
+                (f"פתיחת המשוב ({existing.items.count()} קריטריונים)",
+                 reverse("admin:feedback_feedbackform_change", args=[existing.pk])),
+                new_round,
+            )
+        if obj.has_submitted_feedback:
+            return links(new_round)
+        return links(
+            ("יצירת משוב לאימון הזה",
+             reverse("admin:training_training_create_feedback", args=[obj.pk])),
+            new_round,
+        )
+
+    @admin.display(description="מצב הסבב")
+    def round_state(self, obj):
+        if not obj.pk:
+            return "—"
+        if obj.has_submitted_feedback:
+            return tag("משובים הוגשו", GREEN, bold=True)
+        if obj.enrollments.exists():
+            return tag("חניכים הוזנו", AMBER)
+        return tag("פנוי", GREY)
 
     def get_urls(self):
         from django.urls import path
@@ -237,8 +273,44 @@ class TrainingAdmin(admin.ModelAdmin):
                 self.admin_site.admin_view(self.create_feedback),
                 name="training_training_create_feedback",
             ),
+            path(
+                "<int:pk>/new-round/",
+                self.admin_site.admin_view(self.new_round),
+                name="training_training_new_round",
+            ),
             *super().get_urls(),
         ]
+
+    def new_round(self, request, pk):
+        """
+        פותח מופע חדש של אותו אימון: אותו שם, אותו פרויקט, אותם רכבים —
+        בלי חניכים ובלי משובים.
+
+        זה מה שנדרש כשאותה הדרכה חוזרת ביום אחר עם קבוצה אחרת. שימוש
+        חוזר באותו מופע היה גורר את החניכים והמשובים של הסבב הקודם אל
+        הקישור שנשלח למדריך.
+        """
+        from django.contrib import messages
+        from django.shortcuts import get_object_or_404, redirect
+
+        source = get_object_or_404(Training, pk=pk)
+        fresh = Training.objects.create(
+            project=source.project,
+            course=source.course,
+            name=source.name,
+            expected_trainees=source.expected_trainees,
+            certificate_template=source.certificate_template,
+            certificate_course_name=source.certificate_course_name,
+            created_by=request.user,
+        )
+        fresh.vehicles.set(source.vehicles.all())
+
+        messages.success(
+            request,
+            "נפתח מופע חדש של אותו אימון, בלי חניכים ובלי משובים. "
+            "צריך לקבוע לו תאריך — התאריך הוא שמבדיל בינו לבין הסבב הקודם.",
+        )
+        return redirect("admin:training_training_change", fresh.pk)
 
     def create_feedback(self, request, pk):
         """
@@ -256,6 +328,9 @@ class TrainingAdmin(admin.ModelAdmin):
         if existing:
             return redirect("admin:feedback_feedbackform_change", existing.pk)
 
+        # אין כאן בדיקה על משובים שכבר הוגשו: משוב שהוגש נשען תמיד על
+        # תבנית קיימת, והשורות שמעל כבר מפנות אליה. ההגנה על בחירת
+        # מופע שהסתיים יושבת ב-FeedbackForm.clean, שם היא באמת נדרשת.
         form = FeedbackForm.objects.create(training=training, created_by=request.user)
 
         criteria = Criterion.objects.filter(is_active=True)

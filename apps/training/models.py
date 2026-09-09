@@ -31,6 +31,29 @@ class Vehicle(TimeStampedModel):
         return self.name
 
 
+class Course(TimeStampedModel):
+    """
+    מאגר שמות האימונים.
+
+    אותו שם חוזר על עצמו לאורך השנה — «רענון קיץ» יכול להתקיים בשלושה
+    ימים שונים עם חניכים אחרים. השם נשמר כאן פעם אחת ונבחר מרשימה,
+    והאימון עצמו הוא המופע: אותו שם, תאריך אחר, חניכים אחרים.
+    """
+
+    name = models.CharField("שם האימון", max_length=200, unique=True)
+    is_active = models.BooleanField("פעיל", default=True)
+    order = models.PositiveIntegerField("סדר תצוגה", default=0)
+    notes = models.CharField("הערה", max_length=200, blank=True)
+
+    class Meta:
+        verbose_name = "שם אימון"
+        verbose_name_plural = "מאגר שמות אימון"
+        ordering = ["order", "name"]
+
+    def __str__(self) -> str:
+        return self.name
+
+
 class TrainingType(TimeStampedModel):
     """
     תשובה 3.6 — נהיגת שטח, נהיגת כביש, משולב, הטסת רחפנים.
@@ -255,13 +278,25 @@ class Training(SoftDeleteModel, TimeStampedModel):
     project = models.ForeignKey(
         Project, verbose_name="פרויקט", on_delete=models.CASCADE, related_name="trainings"
     )
+    course = models.ForeignKey(
+        Course,
+        verbose_name="שם האימון",
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="trainings",
+        help_text="נבחר מהמאגר. אותו שם יכול לחזור בכמה תאריכים — כל תאריך "
+                  "הוא מופע נפרד עם חניכים ומשובים משלו.",
+    )
     name = models.CharField(
-        "שם האימון", max_length=200,
-        help_text="השם כפי שהלקוח מכיר אותו — לדוגמה «רענון קיץ» או «מחזור 3». "
-                  "אין צורך לכלול את שם הלקוח, הוא נוסף לבד למסמכים.",
+        "שם האימון (טקסט)", max_length=200, blank=True,
+        help_text="מתמלא לבד מהשם שנבחר במאגר.",
     )
 
-    start_date = models.DateField("תאריך התחלה", null=True, blank=True)
+    start_date = models.DateField(
+        "תאריך התחלה", null=True, blank=True,
+        help_text="התאריך הוא שמבדיל בין מופע למופע של אותו שם אימון.",
+    )
     end_date = models.DateField("תאריך סיום", null=True, blank=True)
 
     # באימון אחד יכולים לשמש כמה סוגי רכב
@@ -301,12 +336,37 @@ class Training(SoftDeleteModel, TimeStampedModel):
         verbose_name_plural = "אימונים"
         ordering = ["-start_date", "name"]
 
+    def save(self, *args, **kwargs):
+        """שומר עותק טקסטואלי של השם, כדי שהמסמכים לא יישענו על קישור."""
+        if self.course_id:
+            self.name = self.course.name
+        super().save(*args, **kwargs)
+
     def __str__(self) -> str:
-        return f"{self.project.client.name} · {self.name}"
+        """
+        התאריך הוא חלק מהזיהוי. בלעדיו שלושה מופעים של «רענון קיץ»
+        נראים זהים בכל רשימת בחירה, וקל לבחור בטעות את הסבב הקודם.
+        """
+        span = self.date_range_display
+        label = f"{self.project.client.name} · {self.display_name}"
+        return f"{label} · {span}" if span else label
+
+    @property
+    def display_name(self) -> str:
+        return self.course.name if self.course_id else self.name
 
     @property
     def client(self) -> Client:
         return self.project.client
+
+    @property
+    def has_submitted_feedback(self) -> bool:
+        """האם כבר הוגש משוב על המופע הזה."""
+        from apps.feedback.models import FeedbackResponse, ResponseStatus
+
+        return FeedbackResponse.objects.filter(
+            enrollment__training=self
+        ).exclude(status=ResponseStatus.DRAFT).exists()
 
     # סוג ההדרכה והמיקום נקבעים ברמת הפרויקט. אימון אינו מחזיק עותק
     # משלו, כדי שלא ייווצר מצב ששני המקומות אומרים דברים שונים.
@@ -330,7 +390,8 @@ class Training(SoftDeleteModel, TimeStampedModel):
         if not self.start_date:
             return ""
         if not self.end_date or self.end_date == self.start_date:
-            return self.start_date.strftime("%-d.%-m.%Y") if hasattr(self.start_date, "strftime") else ""
+            # לא strftime: הסימון להסרת אפס מוביל אינו נתמך בכל מערכת הפעלה
+            return f"{self.start_date.day}.{self.start_date.month}.{self.start_date.year}"
         if (self.start_date.year, self.start_date.month) == (self.end_date.year, self.end_date.month):
             return f"{self.start_date.day}-{self.end_date.day}.{self.end_date.month}.{self.end_date.year}"
         return f"{self.start_date.day}.{self.start_date.month} - {self.end_date.day}.{self.end_date.month}.{self.end_date.year}"
