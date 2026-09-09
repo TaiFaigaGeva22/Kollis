@@ -608,6 +608,34 @@ class MultiPageLetterheadTests(DocumentFixture):
                 self.assertIn("office@kollis.co.il", text)
                 self.assertIn("Idan Vosco", text)
 
+    def test_both_kinds_of_notes_stay_on_the_same_page(self):
+        """
+        הדגשים לשיפור ולשימור נקראים יחד, ולכן הם עוברים לעמוד הבא
+        כמקשה אחת ולא נחתכים באמצע.
+
+        חילוץ הטקסט מ-PDF מחזיר את המילים בסדר הפוך ועם רווח כפול,
+        ולכן זה מה שמחפשים כאן.
+        """
+        for extra in range(0, 9, 2):
+            with self.subTest(extra_rows=extra):
+                for number in range(extra):
+                    criterion = Criterion.objects.create(
+                        title=f"קריטריון נוסף {extra}-{number}", order=90 + number
+                    )
+                    item = self.form.add_criterion(criterion, order=90 + number)
+                    self.response.ratings.create(form_criterion=item, score=4)
+
+                pages = self._pdf_pages(f"/docs/feedback/{self.response.pk}/pdf/")
+
+                def page_of(needle):
+                    return next(
+                        (n for n, text in enumerate(pages, 1) if needle in text), None
+                    )
+
+                improve, maintain = page_of("לשיפור  דגשים"), page_of("לשימור  דגשים")
+                self.assertIsNotNone(improve, "כותרת הדגשים לשיפור לא נמצאה")
+                self.assertEqual(improve, maintain)
+
     def test_no_page_is_left_empty(self):
         """עמוד עם כותרות בלבד ובלי תוכן הוא הסימן של התקלה הקודמת."""
         pages = self._pdf_pages(f"/docs/feedback/{self.response.pk}/pdf/")

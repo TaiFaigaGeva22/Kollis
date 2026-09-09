@@ -80,22 +80,29 @@
   </tbody>
 </table>
 
-<h2>דגשים לשיפור</h2>
-{% if improve_notes %}
-  <ul class="notes">
-    {% for note in improve_notes %}<li>{{ note.text }}</li>{% endfor %}
-  </ul>
-{% else %}
-  <p class="empty">לא נרשמו.</p>
-{% endif %}
+{% comment %}
+שני סוגי הדגשים עוטפים יחד ומסומנים כבלוק שאסור לפצל. אם הם לא
+נכנסים במלואם בתחתית העמוד, כולם עוברים יחד לעמוד הבא במקום
+שהראשון יישאר לבד והשני ייחתך.
+{% endcomment %}
+<div class="notes-block">
+  <h2>דגשים לשיפור</h2>
+  {% if improve_notes %}
+    <ul class="notes">
+      {% for note in improve_notes %}<li>{{ note.text }}</li>{% endfor %}
+    </ul>
+  {% else %}
+    <p class="empty">לא נרשמו.</p>
+  {% endif %}
 
-<h2>דגשים לשימור</h2>
-{% if maintain_notes %}
-  <ul class="notes">
-    {% for note in maintain_notes %}<li>{{ note.text }}</li>{% endfor %}
-  </ul>
-{% else %}
-  <p class="empty">לא נרשמו.</p>
-{% endif %}
+  <h2>דגשים לשימור</h2>
+  {% if maintain_notes %}
+    <ul class="notes">
+      {% for note in maintain_notes %}<li>{{ note.text }}</li>{% endfor %}
+    </ul>
+  {% else %}
+    <p class="empty">לא נרשמו.</p>
+  {% endif %}
+</div>
 
 {% endblock %}

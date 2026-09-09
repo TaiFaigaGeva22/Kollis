@@ -22,3 +22,6 @@ staticfiles/
 Thumbs.db
 .vscode/
 .idea/
+
+# הגדרות מקומיות של סביבת העבודה
+.claude/
