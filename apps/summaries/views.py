@@ -1,3 +1,5 @@
-from django.shortcuts import render
+"""
+לאפליקציה הזאת אין מסכים משלה.
 
-# Create your views here.
+סיכומי האימון נכתבים במסכי הניהול, והמסמכים להפצה מופקים ב-apps/core/views.py.
+"""

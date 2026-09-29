@@ -1,3 +1,5 @@
-from django.shortcuts import render
+"""
+לאפליקציה הזאת אין מסכים משלה.
 
-# Create your views here.
+התעודות מעוצבות בתבניות ומופקות כ-PDF דרך apps/core/views.py.
+"""

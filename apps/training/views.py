@@ -1,3 +1,5 @@
-from django.shortcuts import render
+"""
+לאפליקציה הזאת אין מסכים משלה.
 
-# Create your views here.
+ניהול הלקוחות, הפרויקטים, האימונים והחניכים נעשה כולו במסכי הניהול.
+"""

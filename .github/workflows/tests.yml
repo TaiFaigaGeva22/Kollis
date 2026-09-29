@@ -1,0 +1,42 @@
+# הרצת כל הבדיקות בכל דחיפה לגיטהאב.
+#
+# התוצאה מופיעה כסימן ליד כל קומיט: ירוק — הכול עובר, אדום — משהו נשבר.
+# זו אותה חבילת בדיקות שרצה על המחשב לפני כל מסירה.
+
+name: בדיקות
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  tests:
+    name: מערך הבדיקות המלא
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: משיכת הקוד
+        uses: actions/checkout@v4
+
+      - name: התקנת פייתון
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+          cache: pip
+
+      - name: התקנת התלויות
+        run: python -m pip install --upgrade pip && pip install -r requirements.txt
+
+      # מנוע הפקת ה-PDF. בלעדיו בדיקות המסמכים מדלגות על עצמן
+      # במקום לוודא שנייר המכתבים באמת יוצא נכון.
+      - name: התקנת מנוע ההדפסה
+        run: python -m playwright install --with-deps chromium
+
+      - name: בדיקות תקינות של Django
+        run: python manage.py check
+
+      - name: הרצת הבדיקות
+        run: python manage.py test --verbosity 2
