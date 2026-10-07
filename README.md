@@ -5,7 +5,7 @@
 **מערכת ניהול הדרכות של Kollis Strategic Solutions**
 נהיגה מבצעית · נהיגת שטח וכביש · הטסת רחפנים
 
-[![בדיקות](https://github.com/Ziv5515/Kollis/actions/workflows/tests.yml/badge.svg)](https://github.com/Ziv5515/Kollis/actions/workflows/tests.yml)
+[![בדיקות](https://github.com/TaiFaigaGeva22/Kollis/actions/workflows/tests.yml/badge.svg)](https://github.com/TaiFaigaGeva22/Kollis/actions/workflows/tests.yml)
 ![Django](https://img.shields.io/badge/Django-6.1-0C4B33)
 ![Python](https://img.shields.io/badge/Python-3.14-3776AB)
 ![Tests](https://img.shields.io/badge/tests-205%20passing-2E7D32)
