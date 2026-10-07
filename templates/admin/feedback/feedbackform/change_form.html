@@ -1,0 +1,14 @@
+{% extends "admin/change_form.html" %}
+{% load static %}
+
+{% comment %}
+מסך בניית המשוב. נוסח הקריטריונים נמסר לדף כנתונים, כדי שבחירת
+קריטריון תמלא את הכותרת והפירוט מיד — בלי פנייה לשרת ובלי להמתין
+לשמירה.
+{% endcomment %}
+
+{% block extrahead %}
+  {{ block.super }}
+  {{ criteria_texts|json_script:"kollis-criteria" }}
+  <script src="{% static 'admin/js/kollis-criteria.js' %}" defer></script>
+{% endblock %}

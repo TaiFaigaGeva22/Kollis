@@ -1,4 +1,6 @@
+from django import forms
 from django.contrib import admin, messages
+from django.db import models
 from django.urls import reverse
 from django.utils.html import format_html
 
@@ -61,27 +63,29 @@ class FeedbackFormCriterionInline(admin.TabularInline):
     """
     בחירת הקריטריונים שייכנסו למשוב.
 
-    יש כאן שדה אחד בלבד: הקריטריון. הכותרת, הפירוט והסדר נשמרים לבד
-    בשמירה, ולכן אין מה להקליד. הנוסח מוצג לצד הבחירה כדי לראות בדיוק
-    מה יופיע למדריך.
+    בוחרים קריטריון מהמאגר, והנוסח שלו נכתב מיד לשני השדות שלידו —
+    בלי להקליד דבר. משם הוא פתוח לעריכה: אותו קריטריון מנוסח קצת
+    אחרת בין הדרכה להדרכה, ולרוב מדובר במילה או שתיים.
+
+    העריכה נוגעת למשוב הזה בלבד. המאגר אינו משתנה, ומשובים אחרים
+    שנבנו ממנו אינם מושפעים.
     """
 
     model = FeedbackFormCriterion
     extra = 3
     autocomplete_fields = ("criterion",)
-    fields = ("criterion", "preview_display", "order")
-    readonly_fields = ("preview_display",)
+    fields = ("criterion", "title_snapshot", "description_snapshot", "order")
     ordering = ("order",)
     verbose_name = "קריטריון במשוב"
-    verbose_name_plural = "קריטריונים במשוב — לבחור מהמאגר ולשמור"
+    verbose_name_plural = (
+        "קריטריונים במשוב — לבחור מהמאגר, והנוסח נפתח לעריכה"
+    )
 
-    @admin.display(description="כפי שיופיע במשוב")
-    def preview_display(self, obj):
-        if not obj.pk:
-            return tag("ייקבע לפי הקריטריון שייבחר", GREY)
-        if not obj.preview:
-            return tag("הקריטריון נמחק מהמאגר", RED)
-        return obj.preview
+    # שדה פירוט בגובה מלא היה מרסק את השורה. שתי שורות מספיקות לנוסח
+    # הקיים, והשדה גדל לבד בגלילה.
+    formfield_overrides = {
+        models.TextField: {"widget": forms.Textarea(attrs={"rows": 2, "cols": 45})},
+    }
 
 
 def assignment_message(assignment) -> str:
@@ -187,6 +191,23 @@ class FeedbackFormAdmin(admin.ModelAdmin):
             "classes": ("collapse",),
         }),
     )
+
+    def render_change_form(self, request, context, *args, **kwargs):
+        """
+        מוסיף לדף את נוסח כל הקריטריונים שבמאגר.
+
+        המאגר קטן, ולכן זול יותר למסור אותו פעם אחת עם הדף מאשר לפנות
+        לשרת בכל בחירה. הסקריפט בדף משתמש בו כדי למלא את הכותרת ואת
+        הפירוט ברגע שנבחר קריטריון.
+        """
+        context["criteria_texts"] = {
+            str(criterion.pk): {
+                "title": criterion.title,
+                "description": criterion.description,
+            }
+            for criterion in Criterion.objects.all()
+        }
+        return super().render_change_form(request, context, *args, **kwargs)
 
     @admin.display(description="פרטים מהאימון")
     def from_training_display(self, obj):

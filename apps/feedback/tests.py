@@ -891,3 +891,85 @@ class CriterionBankTests(TestCase):
         before = Criterion.objects.count()
         Criterion.objects.create(title="קריטריון חדש לגמרי", description="נוסף תוך כדי עבודה")
         self.assertEqual(Criterion.objects.count(), before + 1)
+
+
+class CriterionTextInTheFormScreenTests(TestCase):
+    """
+    בבניית משוב, בחירת קריטריון ממלאת מיד את הכותרת ואת הפירוט,
+    והם פתוחים לעריכה — אותו קריטריון מנוסח קצת אחרת בין הדרכות.
+    """
+
+    def setUp(self):
+        from django.contrib.auth import get_user_model
+
+        User = get_user_model()
+        self.staff = User.objects.create_superuser(
+            username="ops", password="a-long-test-password", can_manage_users=True,
+        )
+        self.client.force_login(self.staff)
+
+        self.criterion = Criterion.objects.create(
+            title="נהיגה בכביש מפותל",
+            description="סדר פעולות נכון בסיבוב, קו נכון בסיבוב, עבודת הגה, בטיחות",
+        )
+        customer = Client.objects.create(name="רכבת ישראל")
+        project = Project.objects.create(name="נהיגה מתקדמת", client=customer)
+        training = Training.objects.create(project=project, name="רענון קיץ")
+        self.form = FeedbackForm.objects.create(training=training)
+
+    def _change_page(self):
+        return self.client.get(
+            f"/admin/feedback/feedbackform/{self.form.pk}/change/"
+        ).content.decode()
+
+    def test_the_wording_is_handed_to_the_screen(self):
+        """
+        הנוסח נמסר עם הדף כנתונים, כדי שהמילוי יקרה ברגע הבחירה
+        ובלי פנייה נוספת לשרת.
+        """
+        import json
+        import re
+
+        body = self._change_page()
+
+        self.assertIn("kollis-criteria.js", body)
+        raw = re.search(
+            r'id="kollis-criteria"[^>]*>(.*?)</script>', body, re.DOTALL
+        )
+        self.assertIsNotNone(raw, "נתוני הקריטריונים אינם בדף")
+
+        texts = json.loads(raw.group(1))
+        mine = texts[str(self.criterion.pk)]
+
+        self.assertEqual(mine["title"], "נהיגה בכביש מפותל")
+        self.assertIn("סדר פעולות נכון בסיבוב", mine["description"])
+
+    def test_the_wording_fields_are_editable(self):
+        """בלי השדות האלה אי אפשר להתאים נוסח להדרכה מסוימת."""
+        body = self._change_page()
+
+        self.assertIn("title_snapshot", body)
+        self.assertIn("description_snapshot", body)
+
+    def test_an_edited_wording_is_kept_as_written(self):
+        item = FeedbackFormCriterion.objects.create(
+            form=self.form,
+            criterion=self.criterion,
+            description_snapshot="נוסח שהותאם להדרכה הזו",
+        )
+
+        item.refresh_from_db()
+
+        self.assertEqual(item.title_snapshot, "נהיגה בכביש מפותל")
+        self.assertEqual(item.description_snapshot, "נוסח שהותאם להדרכה הזו")
+
+    def test_editing_here_does_not_touch_the_catalogue(self):
+        """המאגר הוא מקור האמת למשובים הבאים, ועריכה נקודתית לא נוגעת בו."""
+        FeedbackFormCriterion.objects.create(
+            form=self.form, criterion=self.criterion,
+            title_snapshot="כותרת אחרת למשוב הזה",
+        )
+
+        self.criterion.refresh_from_db()
+
+        self.assertEqual(self.criterion.title, "נהיגה בכביש מפותל")
