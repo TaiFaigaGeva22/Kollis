@@ -165,6 +165,41 @@ class FeedbackForm(TimeStampedModel):
     def vehicle_display(self) -> str:
         return self.training.vehicle_display
 
+    def duplicate_to(self, training, *, by=None) -> "FeedbackForm":
+        """
+        מעתיק את התבנית למופע אימון אחר, בלי שום מילוי.
+
+        אותה הדרכה חוזרת שבוע אחר כך עם חניכים אחרים. במקום לבנות את
+        אותה רשימת קריטריונים מחדש, מעתיקים — כולל הנוסח שהותאם ידנית,
+        שהוא בדיוק מה שלא רוצים להקליד שוב.
+
+        מה שלא מועתק: הקישורים למדריכים והמשובים שמולאו. הם תלויים
+        ב-FeedbackAssignment ולא בשורות התבנית, ולכן אין בכלל מסלול
+        שדרכו הם יכולים להיגרר לעותק.
+        """
+        copy = FeedbackForm(
+            training=training,
+            title=self.title,
+            include_exam_score=self.include_exam_score,
+            notes_to_instructor=self.notes_to_instructor,
+            instructor_adds_trainees=self.instructor_adds_trainees,
+            status=FormStatus.DRAFT,
+            created_by=by,
+        )
+        # מפעיל את ההגנה על מופע שכבר הוגשו עליו משובים
+        copy.full_clean()
+        copy.save()
+
+        for item in self.items.all():
+            FeedbackFormCriterion.objects.create(
+                form=copy,
+                criterion=item.criterion,
+                title_snapshot=item.title_snapshot,
+                description_snapshot=item.description_snapshot,
+                order=item.order,
+            )
+        return copy
+
     def add_criterion(self, criterion: Criterion, order: int | None = None):
         """מוסיף קריטריון מהמאגר לתבנית, עם שמירת נוסח."""
         if order is None:

@@ -4,6 +4,8 @@ from django.db import models
 from django.urls import reverse
 from django.utils.html import format_html
 
+from apps.training import models as tm
+
 from apps.core.admin_utils import (
     AMBER,
     GREEN,
@@ -57,6 +59,30 @@ class CriterionAdmin(admin.ModelAdmin):
     def training_types_display(self, obj):
         names = [t.name for t in obj.training_types.all()]
         return "، ".join(names) if names else "כל הסוגים"
+
+
+class DuplicateFeedbackFormForm(forms.Form):
+    """
+    בחירת מופע האימון שאליו מעתיקים.
+
+    ברשימה מופיעים רק מופעים פנויים — כאלה שאין להם עדיין תבנית משוב.
+    מופע שכבר רץ אינו מועמד, ושם צריך לפתוח סבב חדש.
+    """
+
+    training = forms.ModelChoiceField(
+        label="האימון שאליו להעתיק",
+        queryset=tm.Training.objects.none(),
+        help_text="מוצגים רק מופעים שעדיין אין להם תבנית משוב.",
+    )
+
+    def __init__(self, *args, source=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        taken = FeedbackForm.objects.values_list("training_id", flat=True)
+        self.fields["training"].queryset = (
+            tm.Training.objects.exclude(pk__in=taken)
+            .select_related("project__client", "course")
+            .order_by("-start_date", "-created_at")
+        )
 
 
 class FeedbackFormCriterionInline(admin.TabularInline):
@@ -171,7 +197,7 @@ class FeedbackFormAdmin(admin.ModelAdmin):
     search_fields = ("title", "training__name", "training__project__client__name")
     autocomplete_fields = ("training",)
     inlines = [FeedbackFormCriterionInline, FeedbackAssignmentInline]
-    readonly_fields = ("from_training_display",)
+    readonly_fields = ("from_training_display", "duplicate_display")
     fieldsets = (
         (None, {"fields": ("training", "status")}),
         ("נשלף מהאימון", {
@@ -186,11 +212,77 @@ class FeedbackFormAdmin(admin.ModelAdmin):
                            "ומספר המשבצות שיראה נקבע לפי «מספר חניכים» באימון. "
                            "לבטל את הסימון רק אם הזנת את הרשימה מראש.",
         }),
+        ("שכפול", {
+            "fields": ("duplicate_display",),
+            "description": "אותה הדרכה חוזרת עם קבוצה אחרת? להעתיק את "
+                           "התבנית במקום לבנות מחדש. המשובים שמולאו "
+                           "אינם מועתקים.",
+        }),
         ("חריג", {
             "fields": ("title",),
             "classes": ("collapse",),
         }),
     )
+
+    def get_urls(self):
+        from django.urls import path
+
+        return [
+            path(
+                "<int:pk>/duplicate/",
+                self.admin_site.admin_view(self.duplicate),
+                name="feedback_feedbackform_duplicate",
+            ),
+            *super().get_urls(),
+        ]
+
+    @admin.display(description="שכפול התבנית")
+    def duplicate_display(self, obj):
+        if not obj.pk:
+            return tag("יהיה זמין אחרי השמירה", GREY)
+        return links(
+            (f"העתקה לאימון אחר ({obj.items.count()} קריטריונים)",
+             reverse("admin:feedback_feedbackform_duplicate", args=[obj.pk])),
+        )
+
+    def duplicate(self, request, pk):
+        """
+        מעתיק את התבנית למופע אימון אחר.
+
+        אותה הדרכה חוזרת שבוע אחר כך עם קבוצה אחרת. העותק נושא את אותם
+        קריטריונים ואת הנוסח שהותאם, ואינו נושא שום משוב.
+        """
+        from django.core.exceptions import ValidationError
+        from django.shortcuts import get_object_or_404, redirect, render
+
+        source = get_object_or_404(FeedbackForm, pk=pk)
+
+        if request.method == "POST":
+            chooser = DuplicateFeedbackFormForm(request.POST, source=source)
+            if chooser.is_valid():
+                target = chooser.cleaned_data["training"]
+                try:
+                    copy = source.duplicate_to(target, by=request.user)
+                except ValidationError as error:
+                    self.message_user(request, " ".join(error.messages),
+                                      level=messages.ERROR)
+                else:
+                    self.message_user(
+                        request,
+                        f"התבנית הועתקה אל «{target}» — "
+                        f"{copy.items.count()} קריטריונים, בלי משובים.",
+                    )
+                    return redirect("admin:feedback_feedbackform_change", copy.pk)
+        else:
+            chooser = DuplicateFeedbackFormForm(source=source)
+
+        return render(request, "admin/feedback/feedbackform/duplicate.html", {
+            **self.admin_site.each_context(request),
+            "title": "העתקת תבנית משוב לאימון אחר",
+            "source": source,
+            "form": chooser,
+            "opts": self.model._meta,
+        })
 
     def render_change_form(self, request, context, *args, **kwargs):
         """

@@ -1,0 +1,26 @@
+{% extends "admin/base_site.html" %}
+
+{% comment %}
+העתקת תבנית משוב למופע אימון אחר. מסך ביניים אחד: בוחרים יעד ומאשרים.
+{% endcomment %}
+
+{% block content %}
+<div style="max-width:720px">
+  <p style="background:#f6f8f7;border:1px solid #dde3df;border-radius:8px;padding:12px 16px">
+    מעתיקים את התבנית <strong>{{ source }}</strong> —
+    {{ source.items.count }} קריטריונים, בנוסח שהותאם.
+    <br>
+    הקישורים שנשלחו למדריכים והמשובים שמולאו <strong>אינם מועתקים</strong>.
+  </p>
+
+  <form method="post">
+    {% csrf_token %}
+    {{ form.as_p }}
+    <div class="submit-row" style="margin-top:16px">
+      <input type="submit" value="העתקה" class="default">
+      <a href="{% url 'admin:feedback_feedbackform_change' source.pk %}"
+         class="button" style="margin-inline-start:8px">ביטול</a>
+    </div>
+  </form>
+</div>
+{% endblock %}

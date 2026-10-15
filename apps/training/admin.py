@@ -305,11 +305,18 @@ class TrainingAdmin(admin.ModelAdmin):
         )
         fresh.vehicles.set(source.vehicles.all())
 
-        messages.success(
-            request,
-            "נפתח מופע חדש של אותו אימון, בלי חניכים ובלי משובים. "
-            "צריך לקבוע לו תאריך — התאריך הוא שמבדיל בינו לבין הסבב הקודם.",
-        )
+        # אם לסבב הקודם הייתה תבנית משוב, אין סיבה לבנות אותה מחדש:
+        # אותה הדרכה, אותם קריטריונים, ולרוב גם אותו נוסח מותאם.
+        template = source.feedback_forms.first()
+        copied = template.duplicate_to(fresh, by=request.user) if template else None
+
+        note = ("נפתח מופע חדש של אותו אימון, בלי חניכים ובלי משובים. "
+                "צריך לקבוע לו תאריך — התאריך הוא שמבדיל בינו לבין "
+                "הסבב הקודם.")
+        if copied:
+            note += (f" תבנית המשוב הועתקה מהסבב הקודם — "
+                     f"{copied.items.count()} קריטריונים, בלי המילויים.")
+        messages.success(request, note)
         return redirect("admin:training_training_change", fresh.pk)
 
     def create_feedback(self, request, pk):

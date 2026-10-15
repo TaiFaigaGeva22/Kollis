@@ -271,3 +271,123 @@ class ReusedOccurrenceGuardTests(TestCase):
         existing = FeedbackForm.objects.get(training=self.training)
 
         existing.full_clean()
+
+
+class DuplicateTemplateTests(TestCase):
+    """
+    שכפול תבנית משוב לאימון אחר: אותם קריטריונים ואותו נוסח,
+    בלי אף משוב שמולא.
+    """
+
+    def setUp(self):
+        self.staff = User.objects.create_superuser(
+            username="ops", password="a-long-test-password", can_manage_users=True,
+        )
+        self.client.force_login(self.staff)
+
+        customer = Client.objects.create(name="רכבת ישראל")
+        self.project = Project.objects.create(name="נהיגה מתקדמת", client=customer)
+        self.course = Course.objects.create(name="רענון קיץ")
+        self.instructor = Instructor.objects.create(full_name="עידן ווסקו")
+
+        self.monday = Training.objects.create(
+            project=self.project, course=self.course,
+            start_date=date(2026, 9, 7), expected_trainees=4,
+        )
+        self.template = FeedbackForm.objects.create(
+            training=self.monday, include_exam_score=True,
+            notes_to_instructor="להקפיד על דגשי בטיחות",
+        )
+        for order, title in enumerate(["נהיגת שטח", "בדיקות מקדימות"], start=1):
+            criterion = Criterion.objects.create(title=title, description="נוסח מהמאגר")
+            self.template.add_criterion(criterion, order=order)
+
+        # נוסח שהותאם ידנית — זה מה שלא רוצים להקליד שוב
+        edited = self.template.items.first()
+        edited.description_snapshot = "נוסח שהותאם להדרכה הזו"
+        edited.save()
+
+        # ומשוב שכבר מולא על הסבב הראשון
+        assignment = FeedbackAssignment.objects.create(
+            form=self.template, instructor=self.instructor
+        )
+        trainee = Trainee.objects.create(full_name="חניך של יום ראשון")
+        enrollment = Enrollment.objects.create(
+            training=self.monday, trainee=trainee, serial=1
+        )
+        FeedbackResponse.objects.create(
+            assignment=assignment, enrollment=enrollment,
+            status=ResponseStatus.APPROVED,
+        )
+
+        self.tuesday = Training.objects.create(
+            project=self.project, course=self.course, start_date=date(2026, 9, 14)
+        )
+
+    def test_the_criteria_come_across(self):
+        copy = self.template.duplicate_to(self.tuesday)
+
+        self.assertEqual(copy.items.count(), 2)
+        self.assertEqual(
+            list(copy.items.values_list("title_snapshot", flat=True)),
+            ["נהיגת שטח", "בדיקות מקדימות"],
+        )
+
+    def test_the_edited_wording_comes_across(self):
+        """זו הסיבה העיקרית לשכפל במקום לבנות מחדש."""
+        copy = self.template.duplicate_to(self.tuesday)
+
+        self.assertEqual(
+            copy.items.first().description_snapshot, "נוסח שהותאם להדרכה הזו"
+        )
+
+    def test_the_settings_come_across(self):
+        copy = self.template.duplicate_to(self.tuesday)
+
+        self.assertTrue(copy.include_exam_score)
+        self.assertEqual(copy.notes_to_instructor, "להקפיד על דגשי בטיחות")
+
+    def test_no_feedback_comes_across(self):
+        """המשובים תלויים בקישור למדריך, ולא בשורות התבנית."""
+        copy = self.template.duplicate_to(self.tuesday)
+
+        self.assertEqual(copy.assignments.count(), 0)
+        self.assertFalse(self.tuesday.has_submitted_feedback)
+        self.assertEqual(self.tuesday.enrollments.count(), 0)
+
+    def test_the_source_is_untouched(self):
+        self.template.duplicate_to(self.tuesday)
+
+        self.assertEqual(self.template.items.count(), 2)
+        self.assertEqual(self.template.assignments.count(), 1)
+        self.assertTrue(self.monday.has_submitted_feedback)
+
+    def test_an_occurrence_that_already_ran_is_refused(self):
+        from django.core.exceptions import ValidationError
+
+        with self.assertRaises(ValidationError):
+            self.template.duplicate_to(self.monday)
+
+    def test_the_screen_copies_and_opens_the_new_template(self):
+        page = self.client.post(
+            f"/admin/feedback/feedbackform/{self.template.pk}/duplicate/",
+            {"training": self.tuesday.pk},
+        )
+
+        copy = FeedbackForm.objects.get(training=self.tuesday)
+        self.assertRedirects(
+            page, f"/admin/feedback/feedbackform/{copy.pk}/change/"
+        )
+        self.assertEqual(copy.items.count(), 2)
+
+    def test_a_new_round_carries_the_template_along(self):
+        """«פתיחת סבב חדש» מביא איתו את התבנית, בלי המילויים."""
+        self.client.get(f"/admin/training/training/{self.monday.pk}/new-round/")
+
+        fresh = Training.objects.exclude(
+            pk__in=[self.monday.pk, self.tuesday.pk]
+        ).get()
+        copy = fresh.feedback_forms.get()
+
+        self.assertEqual(copy.items.count(), 2)
+        self.assertEqual(copy.assignments.count(), 0)
