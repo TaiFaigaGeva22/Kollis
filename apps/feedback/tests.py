@@ -1065,12 +1065,21 @@ class TwoInstructorsOneTrainingTests(TestCase):
         )
 
     def test_a_single_instructor_still_covers_the_whole_training(self):
-        """מדריך יחיד בלי חלוקה — התנהגות ללא שינוי."""
+        """
+        מדריך יחיד בלי חלוקה — התנהגות ללא שינוי: הוא ממלא על כל
+        החניכים של האימון. הנפילה למספר של האימון תלויה בכך שהוא
+        באמת היחיד, ולכן נבדקת על משוב משלו.
+        """
+        other = Training.objects.create(
+            project=self.training.project, name="רענון חורף", expected_trainees=5
+        )
+        form = FeedbackForm.objects.create(training=other)
         solo = FeedbackAssignment.objects.create(
-            form=self.form,
+            form=form,
             instructor=Instructor.objects.create(full_name="מדריך יחיד"),
         )
 
+        self.assertFalse(solo.is_open_ended)
         self.assertEqual(solo.slots_expected, 5)
 
 
