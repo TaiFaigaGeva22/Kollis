@@ -14,6 +14,8 @@ from django.utils import timezone
 from apps.core.models import AuditAction, AuditLog
 from apps.training.models import Enrollment, Trainee
 
+from .notifications import notify_feedback_submitted
+
 from .models import (
     MIN_NOTES_PER_TYPE,
     FeedbackAssignment,
@@ -308,6 +310,10 @@ def submit_all(request, token):
         obj=assignment,
         note=f"המדריך {assignment.instructor.full_name} שלח {len(responses)} משובים",
     )
+
+    # ההתראה נשלחת אחרי שהכול נשמר, ולעולם לא מפילה את ההגשה
+    notify_feedback_submitted(assignment, len(responses))
+
     return redirect("feedback:done", token=token)
 
 

@@ -294,25 +294,12 @@ class TrainingAdmin(admin.ModelAdmin):
         from django.shortcuts import get_object_or_404, redirect
 
         source = get_object_or_404(Training, pk=pk)
-        fresh = Training.objects.create(
-            project=source.project,
-            course=source.course,
-            name=source.name,
-            expected_trainees=source.expected_trainees,
-            certificate_template=source.certificate_template,
-            certificate_course_name=source.certificate_course_name,
-            created_by=request.user,
-        )
-        fresh.vehicles.set(source.vehicles.all())
-
-        # אם לסבב הקודם הייתה תבנית משוב, אין סיבה לבנות אותה מחדש:
-        # אותה הדרכה, אותם קריטריונים, ולרוב גם אותו נוסח מותאם.
-        template = source.feedback_forms.first()
-        copied = template.duplicate_to(fresh, by=request.user) if template else None
+        fresh = source.open_new_round(by=request.user)
 
         note = ("נפתח מופע חדש של אותו אימון, בלי חניכים ובלי משובים. "
                 "צריך לקבוע לו תאריך — התאריך הוא שמבדיל בינו לבין "
                 "הסבב הקודם.")
+        copied = fresh.feedback_forms.first()
         if copied:
             note += (f" תבנית המשוב הועתקה מהסבב הקודם — "
                      f"{copied.items.count()} קריטריונים, בלי המילויים.")

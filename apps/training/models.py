@@ -351,6 +351,32 @@ class Training(SoftDeleteModel, TimeStampedModel):
         label = f"{self.project.client.name} · {self.display_name}"
         return f"{label} · {span}" if span else label
 
+    def open_new_round(self, *, by=None, start_date=None, with_template=True):
+        """
+        פותח מופע חדש של אותו אימון: אותו שם, אותו פרויקט, אותם רכבים —
+        בלי חניכים ובלי משובים.
+
+        זה מה שנדרש כשאותה הדרכה חוזרת ביום אחר עם קבוצה אחרת. שימוש
+        חוזר באותו מופע גורר את החניכים והמשובים של הסבב הקודם אל
+        הקישור שנשלח למדריך.
+        """
+        fresh = Training.objects.create(
+            project=self.project,
+            course=self.course,
+            name=self.name,
+            start_date=start_date,
+            expected_trainees=self.expected_trainees,
+            certificate_template=self.certificate_template,
+            certificate_course_name=self.certificate_course_name,
+            created_by=by,
+        )
+        fresh.vehicles.set(self.vehicles.all())
+
+        template = self.feedback_forms.first() if with_template else None
+        if template:
+            template.duplicate_to(fresh, by=by)
+        return fresh
+
     @property
     def display_name(self) -> str:
         return self.course.name if self.course_id else self.name

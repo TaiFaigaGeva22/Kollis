@@ -226,6 +226,12 @@ DEFAULT_FROM_EMAIL = env("DEFAULT_FROM_EMAIL", "Kollis <office@kollis.co.il>")
 # כתובת הבסיס שממנה נבנים הקישורים האישיים שנשלחים למדריכים.
 SITE_BASE_URL = env("SITE_BASE_URL", "http://127.0.0.1:8000")
 
+# למי נשלחת התראה כשמדריך מגיש משובים. מופרד בפסיקים.
+# ריק = אין התראות. בפיתוח ההודעות נכתבות ליומן ולא נשלחות.
+FEEDBACK_NOTIFY_EMAILS = [
+    a.strip() for a in env("FEEDBACK_NOTIFY_EMAILS", "").split(",") if a.strip()
+]
+
 # תוקף קישור מילוי משוב, בימים.
 FEEDBACK_LINK_VALID_DAYS = int(env("FEEDBACK_LINK_VALID_DAYS", "60"))
 

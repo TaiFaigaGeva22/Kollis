@@ -371,7 +371,7 @@ class DuplicateTemplateTests(TestCase):
     def test_the_screen_copies_and_opens_the_new_template(self):
         page = self.client.post(
             f"/admin/feedback/feedbackform/{self.template.pk}/duplicate/",
-            {"training": self.tuesday.pk},
+            {"mode": "existing", "training": self.tuesday.pk},
         )
 
         copy = FeedbackForm.objects.get(training=self.tuesday)

@@ -1072,3 +1072,141 @@ class TwoInstructorsOneTrainingTests(TestCase):
         )
 
         self.assertEqual(solo.slots_expected, 5)
+
+
+class NewRoundFromTemplateTests(TestCase):
+    """שכפול מתוך מסך תבנית המשוב, עם תאריך חדש ובלי לפתוח אימון ידנית."""
+
+    def setUp(self):
+        from django.contrib.auth import get_user_model
+
+        User = get_user_model()
+        self.staff = User.objects.create_superuser(
+            username="ops", password="a-long-test-password", can_manage_users=True,
+        )
+        self.client.force_login(self.staff)
+
+        customer = Client.objects.create(name="רכבת ישראל")
+        project = Project.objects.create(name="נהיגה מתקדמת", client=customer)
+        self.training = Training.objects.create(
+            project=project, name="רענון קיץ",
+            start_date=date(2026, 9, 7), expected_trainees=4,
+        )
+        self.form = FeedbackForm.objects.create(training=self.training)
+        self.form.add_criterion(Criterion.objects.create(title="נהיגת שטח"), order=1)
+
+    def _duplicate(self, **extra):
+        return self.client.post(
+            f"/admin/feedback/feedbackform/{self.form.pk}/duplicate/",
+            {"mode": "new", **extra},
+        )
+
+    def test_a_date_is_all_that_is_needed(self):
+        self._duplicate(start_date="2026-09-14")
+
+        fresh = Training.objects.exclude(pk=self.training.pk).get()
+        self.assertEqual(fresh.start_date, date(2026, 9, 14))
+        self.assertEqual(fresh.name, "רענון קיץ")
+        self.assertEqual(fresh.expected_trainees, 4)
+
+    def test_the_template_comes_with_it(self):
+        self._duplicate(start_date="2026-09-14")
+
+        fresh = Training.objects.exclude(pk=self.training.pk).get()
+        self.assertEqual(fresh.feedback_forms.get().items.count(), 1)
+
+    def test_only_one_template_is_created(self):
+        """פעם אחת מהעתקה, ולא עוד אחת מפתיחת המופע."""
+        self._duplicate(start_date="2026-09-14")
+
+        fresh = Training.objects.exclude(pk=self.training.pk).get()
+        self.assertEqual(fresh.feedback_forms.count(), 1)
+
+    def test_a_missing_date_is_refused(self):
+        page = self._duplicate()
+
+        self.assertEqual(page.status_code, 200)      # נשאר במסך עם שגיאה
+        self.assertEqual(Training.objects.count(), 1)
+
+
+class SubmitNotificationTests(TestCase):
+    """התראה במייל כשמדריך מגיש."""
+
+    def setUp(self):
+        customer = Client.objects.create(name="רכבת ישראל")
+        project = Project.objects.create(name="נהיגה מתקדמת", client=customer)
+        self.training = Training.objects.create(
+            project=project, name="רענון קיץ", expected_trainees=1
+        )
+        self.form = FeedbackForm.objects.create(training=self.training)
+        criterion = Criterion.objects.create(title="נהיגת שטח")
+        item = self.form.add_criterion(criterion, order=1)
+        self.assignment = FeedbackAssignment.objects.create(
+            form=self.form,
+            instructor=Instructor.objects.create(full_name="עידן ווסקו"),
+            slots=1,
+        )
+        trainee = Trainee.objects.create(full_name="שמואל פלהיימר")
+        enrollment = Enrollment.objects.create(
+            training=self.training, trainee=trainee, serial=1
+        )
+        response = FeedbackResponse.objects.create(
+            assignment=self.assignment, enrollment=enrollment
+        )
+        FeedbackRating.objects.create(
+            response=response, form_criterion=item, score=4, comment="ביצוע תקין"
+        )
+        for kind in (NoteType.IMPROVE, NoteType.MAINTAIN):
+            for number in range(MIN_NOTES_PER_TYPE):
+                FeedbackNote.objects.create(
+                    response=response, note_type=kind,
+                    text=f"דגש {number}", order=number,
+                )
+
+    def test_an_email_goes_out_on_submit(self):
+        from django.core import mail
+        from django.test import override_settings
+
+        with override_settings(FEEDBACK_NOTIFY_EMAILS=["ziv@kollis.co.il"]):
+            self.client.post(f"/f/{self.assignment.token}/submit/")
+
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertEqual(mail.outbox[0].to, ["ziv@kollis.co.il"])
+
+    def test_the_message_says_who_what_and_where(self):
+        from django.core import mail
+        from django.test import override_settings
+
+        with override_settings(FEEDBACK_NOTIFY_EMAILS=["ziv@kollis.co.il"]):
+            self.client.post(f"/f/{self.assignment.token}/submit/")
+
+        note = mail.outbox[0]
+        self.assertIn("עידן ווסקו", note.subject)
+        self.assertIn("רענון קיץ", note.subject)
+        self.assertIn("רכבת ישראל", note.body)
+        self.assertIn("/admin/feedback/feedbackresponse/", note.body)
+
+    def test_no_address_means_no_mail(self):
+        from django.core import mail
+        from django.test import override_settings
+
+        with override_settings(FEEDBACK_NOTIFY_EMAILS=[]):
+            self.client.post(f"/f/{self.assignment.token}/submit/")
+
+        self.assertEqual(len(mail.outbox), 0)
+
+    def test_a_mail_failure_does_not_break_the_submission(self):
+        """המדריך סיים. תקלת דואר היא לא סיבה לאבד את העבודה שלו."""
+        from unittest import mock
+
+        from django.test import override_settings
+
+        with override_settings(FEEDBACK_NOTIFY_EMAILS=["ziv@kollis.co.il"]):
+            with mock.patch("apps.feedback.notifications.send_mail",
+                            side_effect=OSError("שרת הדואר לא זמין")):
+                page = self.client.post(f"/f/{self.assignment.token}/submit/")
+
+        self.assertEqual(page.status_code, 302)
+        self.assertEqual(
+            self.assignment.responses.exclude(status=ResponseStatus.DRAFT).count(), 1
+        )

@@ -63,26 +63,57 @@ class CriterionAdmin(admin.ModelAdmin):
 
 class DuplicateFeedbackFormForm(forms.Form):
     """
-    בחירת מופע האימון שאליו מעתיקים.
+    לאן מעתיקים את התבנית.
 
-    ברשימה מופיעים רק מופעים פנויים — כאלה שאין להם עדיין תבנית משוב.
-    מופע שכבר רץ אינו מועמד, ושם צריך לפתוח סבב חדש.
+    שני מסלולים. הנפוץ: אותה הדרכה בדיוק, בתאריך אחר — ואז אין טעם
+    לפתוח קודם אימון חדש ביד, ומספיק להזין תאריך. השני: אימון שכבר
+    קיים במערכת.
     """
 
+    NEW_ROUND = "new"
+    EXISTING = "existing"
+
+    mode = forms.ChoiceField(
+        label="להעתיק אל",
+        choices=[
+            (NEW_ROUND, "מופע חדש של אותו אימון — רק תאריך אחר"),
+            (EXISTING, "אימון אחר שכבר קיים"),
+        ],
+        widget=forms.RadioSelect,
+        initial=NEW_ROUND,
+    )
+    start_date = forms.DateField(
+        label="תאריך המופע החדש",
+        required=False,
+        widget=forms.DateInput(attrs={"type": "date"}),
+        help_text="אותו שם אימון, אותו לקוח, אותם רכבים — יום אחר.",
+    )
     training = forms.ModelChoiceField(
-        label="האימון שאליו להעתיק",
+        label="האימון הקיים",
         queryset=tm.Training.objects.none(),
+        required=False,
         help_text="מוצגים רק מופעים שעדיין אין להם תבנית משוב.",
     )
 
     def __init__(self, *args, source=None, **kwargs):
         super().__init__(*args, **kwargs)
+        self.source = source
         taken = FeedbackForm.objects.values_list("training_id", flat=True)
         self.fields["training"].queryset = (
             tm.Training.objects.exclude(pk__in=taken)
             .select_related("project__client", "course")
             .order_by("-start_date", "-created_at")
         )
+
+    def clean(self):
+        data = super().clean()
+        mode = data.get("mode")
+
+        if mode == self.NEW_ROUND and not data.get("start_date"):
+            self.add_error("start_date", "צריך תאריך למופע החדש.")
+        if mode == self.EXISTING and not data.get("training"):
+            self.add_error("training", "צריך לבחור אימון.")
+        return data
 
 
 class FeedbackFormCriterionInline(admin.TabularInline):
@@ -262,9 +293,19 @@ class FeedbackFormAdmin(admin.ModelAdmin):
         if request.method == "POST":
             chooser = DuplicateFeedbackFormForm(request.POST, source=source)
             if chooser.is_valid():
-                target = chooser.cleaned_data["training"]
+                mode = chooser.cleaned_data["mode"]
                 try:
-                    copy = source.duplicate_to(target, by=request.user)
+                    if mode == DuplicateFeedbackFormForm.NEW_ROUND:
+                        fresh = source.training.open_new_round(
+                            by=request.user,
+                            start_date=chooser.cleaned_data["start_date"],
+                            with_template=False,
+                        )
+                        copy = source.duplicate_to(fresh, by=request.user)
+                        target = fresh
+                    else:
+                        target = chooser.cleaned_data["training"]
+                        copy = source.duplicate_to(target, by=request.user)
                 except ValidationError as error:
                     self.message_user(request, " ".join(error.messages),
                                       level=messages.ERROR)
