@@ -26,6 +26,48 @@ def _recipients() -> list[str]:
     return [a.strip() for a in getattr(settings, "FEEDBACK_NOTIFY_EMAILS", []) if a.strip()]
 
 
+def notification_status() -> str:
+    """מה מצב ההגדרה — לתצוגה במסכי הניהול."""
+    to = _recipients()
+    if not to:
+        return "לא מוגדרת כתובת לקבלת התראות (FEEDBACK_NOTIFY_EMAILS)"
+    if not getattr(settings, "EMAIL_HOST", ""):
+        return (
+            f"כתובת מוגדרת ({', '.join(to)}), אך לא הוגדר שרת דואר — "
+            "ההודעות נכתבות ליומן השרת במקום להישלח"
+        )
+    return f"התראות נשלחות אל {', '.join(to)}"
+
+
+def send_test_notification(assignment) -> tuple[bool, str]:
+    """
+    שולח את ההתראה האמיתית, כבדיקה.
+
+    מחזיר (הצליח, הסבר). ההסבר נועד למסך הניהול: כשהשליחה נכשלת,
+    הטקסט של השגיאה הוא מה שמאפשר להבין אם חסרה סיסמה, אם התיבה
+    חוסמת SMTP, או אם השרת לא נגיש בכלל.
+    """
+    to = _recipients()
+    if not to:
+        return False, "לא מוגדרת כתובת לקבלת התראות. להוסיף FEEDBACK_NOTIFY_EMAILS."
+
+    if not getattr(settings, "EMAIL_HOST", ""):
+        notify_feedback_submitted(assignment, assignment.responses.count())
+        return False, (
+            "לא הוגדר שרת דואר, ולכן ההודעה נכתבה ליומן השרת במקום להישלח. "
+            "להשלמה: EMAIL_HOST, EMAIL_HOST_USER ו-EMAIL_HOST_PASSWORD."
+        )
+
+    try:
+        sent = notify_feedback_submitted(assignment, assignment.responses.count())
+    except Exception as error:      # pragma: no cover - תלוי בשרת חיצוני
+        return False, str(error)
+
+    if not sent:
+        return False, "השליחה נכשלה. הפירוט נמצא ביומן השרת."
+    return True, f"נשלחה הודעת בדיקה אל {', '.join(to)}."
+
+
 def notify_feedback_submitted(assignment, count: int) -> bool:
     """
     מודיע שמדריך סיים והגיש. מחזיר True אם ההודעה נשלחה.

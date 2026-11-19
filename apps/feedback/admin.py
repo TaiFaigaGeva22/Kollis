@@ -504,7 +504,7 @@ class FeedbackAssignmentAdmin(admin.ModelAdmin):
     autocomplete_fields = ("instructor", "form")
     readonly_fields = (
         "token", "send_display", "link_display", "message_display",
-        "progress_display", "opened_at",
+        "progress_display", "opened_at", "notification_display",
     )
 
     fieldsets = (
@@ -520,7 +520,42 @@ class FeedbackAssignmentAdmin(admin.ModelAdmin):
                            "אין צורך בחשבון ובסיסמה.",
         }),
         ("מעקב", {"fields": ("progress_display", "sent_at", "opened_at", "is_revoked")}),
+        ("התראות", {
+            "fields": ("notification_display",),
+            "description": "כשהמדריך מגיש, נשלחת הודעה למי שמוגדר כאן. "
+                           "לבדיקה: לסמן את הקישור ברשימה ולבחור "
+                           "«שליחת מייל בדיקה».",
+        }),
     )
+
+    actions = ["send_test_notification"]
+
+    @admin.action(description="שליחת מייל בדיקה למי שמוגדר לקבל התראות")
+    def send_test_notification(self, request, queryset):
+        """
+        שולח את ההתראה האמיתית, כדי לוודא שההגדרה עובדת — בלי להמתין
+        למדריך שיגיש. כשהשליחה נכשלת מוצג נוסח השגיאה עצמו, כי הוא
+        שמסביר אם חסרה סיסמה או שהתיבה חוסמת SMTP.
+        """
+        from .notifications import send_test_notification as send_test
+
+        assignment = queryset.first()
+        if assignment is None:
+            self.message_user(request, "צריך לסמן קישור אחד.",
+                              level=messages.WARNING)
+            return
+
+        ok, note = send_test(assignment)
+        self.message_user(
+            request, note, level=messages.SUCCESS if ok else messages.WARNING
+        )
+
+    @admin.display(description="מצב ההתראות")
+    def notification_display(self, obj):
+        from .notifications import notification_status
+
+        note = notification_status()
+        return tag(note, GREEN if "נשלחות אל" in note else AMBER)
 
     @admin.display(description="שליחה בלחיצה")
     def send_display(self, obj):
