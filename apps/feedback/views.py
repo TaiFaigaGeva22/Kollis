@@ -68,14 +68,15 @@ def new_trainee(request, token):
         return redirect("feedback:overview", token=token)
 
     if request.method != "POST":
-        done = training.enrollments.count()
+        # הספירה היא של המדריך הזה בלבד, לא של כל האימון
+        done = assignment.own_enrollments().count()
         return render(request, "feedback/new_trainee.html", {
             "assignment": assignment,
             "form": form,
             "training": training,
             "client": training.project.client,
             "slot_number": done + 1,
-            "expected": form.slots_expected,
+            "expected": assignment.slots_expected,
         })
 
     full_name = " ".join(request.POST.get("full_name", "").split())
@@ -155,9 +156,7 @@ def overview(request, token):
     training = form.training
 
     rows = []
-    for enrollment in training.enrollments.select_related("trainee").order_by(
-        "serial", "trainee__full_name"
-    ):
+    for enrollment in assignment.own_enrollments():
         response = FeedbackResponse.objects.filter(
             assignment=assignment, enrollment=enrollment
         ).first()
@@ -183,7 +182,7 @@ def overview(request, token):
     # משבצות ריקות: כמה משובים המדריך עוד אמור למלא כדי להגיע למספר שנקבע.
     empty_slots = []
     if can_add_trainees:
-        missing = form.slots_expected - len(rows)
+        missing = assignment.slots_expected - len(rows)
         empty_slots = list(range(len(rows) + 1, len(rows) + 1 + max(0, missing)))
 
     return render(request, "feedback/overview.html", {
@@ -196,7 +195,7 @@ def overview(request, token):
         "already_submitted": already_submitted,
         "can_add_trainees": can_add_trainees,
         "empty_slots": empty_slots,
-        "expected": form.slots_expected,
+        "expected": assignment.slots_expected,
     })
 
 

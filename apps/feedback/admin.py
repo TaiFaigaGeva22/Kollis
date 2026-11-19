@@ -143,9 +143,9 @@ def assignment_send_buttons(assignment):
 
 def assignment_progress(assignment):
     """כמה משובים כבר הוגשו מתוך כמה חניכים."""
-    total = assignment.form.training.enrollments.count()
+    total = assignment.slots_expected
     if not total:
-        return tag("אין חניכים באימון", AMBER)
+        return tag("לא נקבע מספר חניכים", AMBER)
 
     done = assignment.responses.exclude(status=ResponseStatus.DRAFT).count()
     started = assignment.responses.count()
@@ -161,6 +161,8 @@ class FeedbackAssignmentInline(admin.TabularInline):
     model = FeedbackAssignment
     extra = 0
     autocomplete_fields = ("instructor",)
+    fields = ("instructor", "slots", "send_display", "link_display",
+              "progress_display", "opened_at")
     readonly_fields = ("send_display", "link_display", "progress_display", "opened_at")
     fields = (
         "instructor", "send_display", "link_display", "progress_display",
@@ -465,7 +467,12 @@ class FeedbackAssignmentAdmin(admin.ModelAdmin):
     )
 
     fieldsets = (
-        (None, {"fields": ("form", "instructor")}),
+        (None, {
+            "fields": ("form", "instructor", "slots"),
+            "description": "כשיש כמה מדריכים באימון אחד — לחלק ביניהם את "
+                           "מספר החניכים. כל מדריך יראה רק את אלה שהוא "
+                           "פתח, ויוכל להגיש בלי להמתין לחברו.",
+        }),
         ("שליחה למדריך", {
             "fields": ("send_display", "link_display", "message_display"),
             "description": "הקישור אישי ומרכז את כל החניכים של המדריך באימון. "

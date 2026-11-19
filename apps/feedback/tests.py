@@ -24,10 +24,13 @@ from apps.training.models import (
 )
 
 from .models import (
+    MIN_NOTES_PER_TYPE,
     Criterion,
     FeedbackAssignment,
     FeedbackForm,
     FeedbackFormCriterion,
+    FeedbackNote,
+    FeedbackRating,
     FeedbackResponse,
     NoteType,
     ResponseStatus,
@@ -973,3 +976,99 @@ class CriterionTextInTheFormScreenTests(TestCase):
         self.criterion.refresh_from_db()
 
         self.assertEqual(self.criterion.title, "נהיגה בכביש מפותל")
+
+
+class TwoInstructorsOneTrainingTests(TestCase):
+    """
+    אימון אחד, שני מדריכים, וחלוקה של החניכים ביניהם.
+
+    התרחיש שדווח: חמישה חניכים, מדריך אחד ממלא על שניים והשני על
+    שלושה. קודם לכן כל מדריך ראה את כל חמשת החניכים, ולכן אף אחד
+    מהם לא יכול היה להגיש — תמיד "חסרו" לו המשובים של חברו.
+    """
+
+    def setUp(self):
+        customer = Client.objects.create(name="רכבת ישראל")
+        project = Project.objects.create(name="נהיגה מתקדמת", client=customer)
+        self.training = Training.objects.create(
+            project=project, name="רענון קיץ", expected_trainees=5
+        )
+        self.form = FeedbackForm.objects.create(training=self.training)
+        self.criterion = Criterion.objects.create(title="נהיגת שטח")
+        self.form.add_criterion(self.criterion, order=1)
+
+        self.alon = FeedbackAssignment.objects.create(
+            form=self.form,
+            instructor=Instructor.objects.create(full_name="אלון ליפשיץ"),
+            slots=2,
+        )
+        self.idan = FeedbackAssignment.objects.create(
+            form=self.form,
+            instructor=Instructor.objects.create(full_name="עידן ווסקו"),
+            slots=3,
+        )
+
+    def _add_trainee(self, assignment, name, serial):
+        trainee = Trainee.objects.create(full_name=name)
+        enrollment = Enrollment.objects.create(
+            training=self.training, trainee=trainee, serial=serial
+        )
+        response = FeedbackResponse.objects.create(
+            assignment=assignment, enrollment=enrollment
+        )
+        for item in self.form.items.all():
+            FeedbackRating.objects.create(
+                response=response, form_criterion=item, score=4, comment="ביצוע תקין"
+            )
+        for kind in (NoteType.IMPROVE, NoteType.MAINTAIN):
+            for number in range(MIN_NOTES_PER_TYPE):
+                FeedbackNote.objects.create(
+                    response=response, note_type=kind,
+                    text=f"דגש {number}", order=number,
+                )
+        return enrollment
+
+    def test_each_instructor_sees_only_his_own_slot_count(self):
+        self.assertEqual(self.alon.slots_expected, 2)
+        self.assertEqual(self.idan.slots_expected, 3)
+
+    def test_an_instructor_does_not_see_the_other_ones_trainees(self):
+        self._add_trainee(self.alon, "חניך של אלון", 1)
+        self._add_trainee(self.idan, "חניך של עידן", 2)
+
+        body = self.client.get(f"/f/{self.alon.token}/").content.decode()
+
+        self.assertIn("חניך של אלון", body)
+        self.assertNotIn("חניך של עידן", body)
+
+    def test_an_instructor_can_submit_his_own_part(self):
+        """זה הבאג עצמו: עד עכשיו ההגשה נחסמה."""
+        for serial in (1, 2):
+            self._add_trainee(self.alon, f"חניך {serial}", serial)
+
+        page = self.client.post(f"/f/{self.alon.token}/submit/", follow=True)
+
+        self.assertEqual(page.status_code, 200)
+        self.assertEqual(
+            self.alon.responses.exclude(status=ResponseStatus.DRAFT).count(), 2
+        )
+
+    def test_one_instructor_submitting_does_not_submit_the_other(self):
+        for serial in (1, 2):
+            self._add_trainee(self.alon, f"חניך של אלון {serial}", serial)
+        self._add_trainee(self.idan, "חניך של עידן", 3)
+
+        self.client.post(f"/f/{self.alon.token}/submit/")
+
+        self.assertEqual(
+            self.idan.responses.exclude(status=ResponseStatus.DRAFT).count(), 0
+        )
+
+    def test_a_single_instructor_still_covers_the_whole_training(self):
+        """מדריך יחיד בלי חלוקה — התנהגות ללא שינוי."""
+        solo = FeedbackAssignment.objects.create(
+            form=self.form,
+            instructor=Instructor.objects.create(full_name="מדריך יחיד"),
+        )
+
+        self.assertEqual(solo.slots_expected, 5)

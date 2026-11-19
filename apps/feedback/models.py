@@ -313,6 +313,17 @@ class FeedbackAssignment(TimeStampedModel):
     expires_at = models.DateTimeField("בתוקף עד", null=True, blank=True)
     is_revoked = models.BooleanField("בוטל", default=False)
 
+    # באימון אחד יכולים להיות כמה מדריכים, שמחלקים ביניהם את החניכים.
+    # בלי החלוקה הזאת כל מדריך ראה את כל החניכים של האימון, ולא יכול
+    # היה להגיש כל עוד לא מילא גם את אלה של חברו.
+    slots = models.PositiveIntegerField(
+        "כמה חניכים המדריך הזה ממלא",
+        default=0,
+        help_text="להשאיר 0 כשמדריך אחד ממלא על כולם — אז נלקח מספר "
+                  "החניכים של האימון. כשיש כמה מדריכים, לחלק ביניהם: "
+                  "למשל 2 ו-3 מתוך 5.",
+    )
+
     class Meta:
         verbose_name = "שיבוץ מילוי משוב"
         verbose_name_plural = "שיבוצי מילוי משוב"
@@ -332,6 +343,35 @@ class FeedbackAssignment(TimeStampedModel):
     def url(self) -> str:
         base = getattr(settings, "SITE_BASE_URL", "").rstrip("/")
         return f"{base}/f/{self.token}/"
+
+    @property
+    def slots_expected(self) -> int:
+        """כמה משבצות מילוי המדריך הזה רואה."""
+        return self.slots or self.form.slots_expected
+
+    def own_enrollments(self):
+        """
+        החניכים שהמדריך הזה אחראי עליהם — ורק הם.
+
+        באימון עם שני מדריכים, כל אחד ממלא על חלק אחר. מדריך שרואה גם
+        את החניכים של חברו אינו יכול להגיש (חסרים לו משובים שאינם
+        שלו), וגם נחשף למשובים שלא נוגעים לו.
+
+        השיוך נקבע לפי המשוב: חניך שייך למדריך שפתח עליו משוב. חניך
+        שעוד לא נתפס על ידי אף מדריך גלוי לכולם, כדי שרשימה שהוזנה
+        מראש תמשיך לעבוד.
+        """
+        from apps.training.models import Enrollment
+
+        mine = models.Q(feedback_responses__assignment=self)
+        free = models.Q(feedback_responses__isnull=True)
+        return (
+            Enrollment.objects.filter(training=self.form.training)
+            .filter(mine | free)
+            .select_related("trainee")
+            .distinct()
+            .order_by("serial", "trainee__full_name")
+        )
 
     @property
     def is_usable(self) -> bool:
