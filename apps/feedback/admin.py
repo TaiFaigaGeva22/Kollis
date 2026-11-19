@@ -174,12 +174,17 @@ def assignment_send_buttons(assignment):
 
 def assignment_progress(assignment):
     """כמה משובים כבר הוגשו מתוך כמה חניכים."""
-    total = assignment.slots_expected
-    if not total:
-        return tag("לא נקבע מספר חניכים", AMBER)
-
     done = assignment.responses.exclude(status=ResponseStatus.DRAFT).count()
     started = assignment.responses.count()
+    total = assignment.slots_expected
+
+    if not total:
+        # לא נקבע מספר מראש: אין מכנה, רק מה שנעשה בפועל
+        if done and done == started:
+            return tag(f"הוגש · {done} משובים", GREEN, bold=True)
+        if assignment.opened_at is None:
+            return tag("טרם נפתח", GREY)
+        return tag(f"בתהליך · {started} התחיל, {done} הוגש", AMBER)
 
     if done == total:
         return tag(f"הוגש · {done}/{total}", GREEN, bold=True)
@@ -230,13 +235,19 @@ class FeedbackFormAdmin(admin.ModelAdmin):
     search_fields = ("title", "training__name", "training__project__client__name")
     autocomplete_fields = ("training",)
     inlines = [FeedbackFormCriterionInline, FeedbackAssignmentInline]
-    readonly_fields = ("from_training_display", "duplicate_display")
+    readonly_fields = ("from_training_display", "coverage_display",
+                       "duplicate_display")
     fieldsets = (
         (None, {"fields": ("training", "status")}),
         ("נשלף מהאימון", {
             "fields": ("from_training_display",),
             "description": "כותרת, סוגי רכב ומספר חניכים נלקחים מהאימון. "
                            "לשינוי — לערוך את האימון.",
+        }),
+        ("מעקב", {
+            "fields": ("coverage_display",),
+            "description": "כמה מחניכי האימון כבר קיבלו משוב — מכל "
+                           "המדריכים יחד.",
         }),
         ("תוכן הטופס", {"fields": ("include_exam_score", "notes_to_instructor")}),
         ("רשימת החניכים", {
@@ -343,6 +354,32 @@ class FeedbackFormAdmin(admin.ModelAdmin):
             for criterion in Criterion.objects.all()
         }
         return super().render_change_form(request, context, *args, **kwargs)
+
+    @admin.display(description="כיסוי החניכים")
+    def coverage_display(self, obj):
+        """
+        כמה מחניכי האימון כבר קיבלו משוב.
+
+        כשהמדריכים ממלאים בלי מספר שנקבע מראש, זה המקום היחיד שבו
+        רואים אם מישהו נשכח.
+        """
+        if not obj.pk:
+            return tag("יוצג אחרי השמירה", GREY)
+
+        expected = obj.slots_expected
+        covered = (
+            obj.training.enrollments.filter(
+                feedback_responses__assignment__form=obj
+            )
+            .exclude(feedback_responses__status=ResponseStatus.DRAFT)
+            .distinct()
+            .count()
+        )
+        if not expected:
+            return tag(f"{covered} חניכים קיבלו משוב", GREEN if covered else GREY)
+        if covered >= expected:
+            return tag(f"הושלם · {covered}/{expected}", GREEN, bold=True)
+        return tag(f"{covered}/{expected} חניכים קיבלו משוב", AMBER)
 
     @admin.display(description="פרטים מהאימון")
     def from_training_display(self, obj):

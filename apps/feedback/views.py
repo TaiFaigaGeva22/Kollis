@@ -182,8 +182,10 @@ def overview(request, token):
     can_add_trainees = form.instructor_adds_trainees and not already_submitted
 
     # משבצות ריקות: כמה משובים המדריך עוד אמור למלא כדי להגיע למספר שנקבע.
+    # כשלא נקבע מספר מראש אין משבצות ריקות — יש קישור «הוספת חניך נוסף»,
+    # והמדריך מגיש כשסיים. אחרת הוא היה נחסם עד שימלא מספר שרירותי.
     empty_slots = []
-    if can_add_trainees:
+    if can_add_trainees and not assignment.is_open_ended:
         missing = assignment.slots_expected - len(rows)
         empty_slots = list(range(len(rows) + 1, len(rows) + 1 + max(0, missing)))
 

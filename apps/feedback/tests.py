@@ -1210,3 +1210,107 @@ class SubmitNotificationTests(TestCase):
         self.assertEqual(
             self.assignment.responses.exclude(status=ResponseStatus.DRAFT).count(), 1
         )
+
+
+class OpenEndedFillingTests(TestCase):
+    """
+    שני מדריכים באימון, ולא ידוע מראש איך הם מתחלקים.
+
+    כל אחד ממלא כמה חניכים שהוא אימן ומגיש כשסיים. חלוקה שרירותית
+    הייתה חוסמת את מי שקיבל פחות חניכים מהצפוי.
+    """
+
+    def setUp(self):
+        customer = Client.objects.create(name="רכבת ישראל")
+        project = Project.objects.create(name="נהיגה מתקדמת", client=customer)
+        self.training = Training.objects.create(
+            project=project, name="רענון קיץ", expected_trainees=5
+        )
+        self.form = FeedbackForm.objects.create(training=self.training)
+        self.item = self.form.add_criterion(
+            Criterion.objects.create(title="נהיגת שטח"), order=1
+        )
+        self.alon = FeedbackAssignment.objects.create(
+            form=self.form,
+            instructor=Instructor.objects.create(full_name="אלון ליפשיץ"),
+        )
+        self.idan = FeedbackAssignment.objects.create(
+            form=self.form,
+            instructor=Instructor.objects.create(full_name="עידן ווסקו"),
+        )
+
+    def _fill(self, assignment, name, serial):
+        trainee = Trainee.objects.create(full_name=name)
+        enrollment = Enrollment.objects.create(
+            training=self.training, trainee=trainee, serial=serial
+        )
+        response = FeedbackResponse.objects.create(
+            assignment=assignment, enrollment=enrollment
+        )
+        FeedbackRating.objects.create(
+            response=response, form_criterion=self.item, score=4, comment="תקין"
+        )
+        for kind in (NoteType.IMPROVE, NoteType.MAINTAIN):
+            for number in range(MIN_NOTES_PER_TYPE):
+                FeedbackNote.objects.create(
+                    response=response, note_type=kind,
+                    text=f"דגש {number}", order=number,
+                )
+        return enrollment
+
+    def test_two_instructors_without_numbers_are_open_ended(self):
+        self.assertTrue(self.alon.is_open_ended)
+        self.assertEqual(self.alon.slots_expected, 0)
+
+    def test_one_instructor_without_a_number_is_not(self):
+        """מדריך יחיד ממשיך לקבל את מספר החניכים של האימון."""
+        self.idan.delete()
+
+        self.assertFalse(self.alon.is_open_ended)
+        self.assertEqual(self.alon.slots_expected, 5)
+
+    def test_a_number_that_was_set_wins(self):
+        self.alon.slots = 2
+        self.alon.save()
+
+        self.assertFalse(self.alon.is_open_ended)
+        self.assertEqual(self.alon.slots_expected, 2)
+
+    def test_the_screen_offers_adding_without_fixed_slots(self):
+        self._fill(self.alon, "חניך ראשון", 1)
+
+        body = self.client.get(f"/f/{self.alon.token}/").content.decode()
+
+        self.assertIn("הוספת חניך נוסף", body)
+        self.assertNotIn("להזנת שם ומילוי משוב", body)   # אין משבצות ריקות
+
+    def test_an_instructor_submits_two_while_the_other_does_three(self):
+        for serial in (1, 2):
+            self._fill(self.alon, f"חניך של אלון {serial}", serial)
+        for serial in (3, 4, 5):
+            self._fill(self.idan, f"חניך של עידן {serial}", serial)
+
+        self.client.post(f"/f/{self.alon.token}/submit/")
+        self.client.post(f"/f/{self.idan.token}/submit/")
+
+        self.assertEqual(
+            self.alon.responses.exclude(status=ResponseStatus.DRAFT).count(), 2
+        )
+        self.assertEqual(
+            self.idan.responses.exclude(status=ResponseStatus.DRAFT).count(), 3
+        )
+
+    def test_the_admin_shows_how_many_trainees_were_covered(self):
+        from django.contrib.auth import get_user_model
+
+        from .admin import FeedbackFormAdmin
+
+        for serial in (1, 2):
+            self._fill(self.alon, f"חניך {serial}", serial)
+        self.client.post(f"/f/{self.alon.token}/submit/")
+
+        get_user_model()  # noqa: הטעינה מוודאת שהמודלים מוכנים
+        shown = str(FeedbackFormAdmin.coverage_display(None, self.form))
+
+        self.assertIn("2", shown)
+        self.assertIn("5", shown)

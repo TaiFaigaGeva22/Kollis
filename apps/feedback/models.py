@@ -319,9 +319,10 @@ class FeedbackAssignment(TimeStampedModel):
     slots = models.PositiveIntegerField(
         "כמה חניכים המדריך הזה ממלא",
         default=0,
-        help_text="להשאיר 0 כשמדריך אחד ממלא על כולם — אז נלקח מספר "
-                  "החניכים של האימון. כשיש כמה מדריכים, לחלק ביניהם: "
-                  "למשל 2 ו-3 מתוך 5.",
+        help_text="מדריך יחיד — להשאיר 0, ואז נלקח מספר החניכים של "
+                  "האימון. כמה מדריכים וידוע מראש איך מתחלקים — לרשום "
+                  "למשל 2 ו-3. כמה מדריכים ולא ידוע — להשאיר 0 בשניהם, "
+                  "וכל אחד ימלא כמה שצריך ויגיש כשסיים.",
     )
 
     class Meta:
@@ -345,8 +346,22 @@ class FeedbackAssignment(TimeStampedModel):
         return f"{base}/f/{self.token}/"
 
     @property
+    def is_open_ended(self) -> bool:
+        """
+        המדריך ממלא כמה שצריך, בלי מספר שנקבע מראש.
+
+        זה המצב כשיש כמה מדריכים באימון ולא ידוע מראש איך הם מתחלקים.
+        חלוקה שרירותית הייתה חוסמת את מי שקיבל פחות חניכים מהצפוי.
+        """
+        if self.slots:
+            return False
+        return self.form.assignments.count() > 1
+
+    @property
     def slots_expected(self) -> int:
-        """כמה משבצות מילוי המדריך הזה רואה."""
+        """כמה משבצות מילוי המדריך הזה רואה. 0 = כמה שצריך."""
+        if self.is_open_ended:
+            return 0
         return self.slots or self.form.slots_expected
 
     def own_enrollments(self):
