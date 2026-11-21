@@ -1323,3 +1323,103 @@ class OpenEndedFillingTests(TestCase):
 
         self.assertIn("2", shown)
         self.assertIn("5", shown)
+
+
+class EditTraineeNameFromResponseTests(TestCase):
+    """
+    תיקון שם החניך ממסך המשוב, בכל שלב.
+
+    השם נשמר ברשומת החניך ולא במשוב, ולכן עד עכשיו היה צריך לעבור
+    למסך «חניכים» — בדיוק ברגע שעוברים על המשוב ורואים את השגיאה.
+    """
+
+    def setUp(self):
+        from django.contrib.auth import get_user_model
+
+        User = get_user_model()
+        self.staff = User.objects.create_superuser(
+            username="ops", password="a-long-test-password", can_manage_users=True,
+        )
+        self.client.force_login(self.staff)
+
+        customer = Client.objects.create(name="רכבת ישראל")
+        project = Project.objects.create(name="נהיגה מתקדמת", client=customer)
+        self.training = Training.objects.create(
+            project=project, name="רענון קיץ", expected_trainees=1
+        )
+        self.form = FeedbackForm.objects.create(training=self.training)
+        self.item = self.form.add_criterion(
+            Criterion.objects.create(title="נהיגת שטח"), order=1
+        )
+        self.assignment = FeedbackAssignment.objects.create(
+            form=self.form,
+            instructor=Instructor.objects.create(full_name="עידן ווסקו"),
+        )
+        self.trainee = Trainee.objects.create(full_name="יצחק בסדיק")
+        self.enrollment = Enrollment.objects.create(
+            training=self.training, trainee=self.trainee, serial=1
+        )
+        self.response = FeedbackResponse.objects.create(
+            assignment=self.assignment, enrollment=self.enrollment,
+            status=ResponseStatus.APPROVED,
+        )
+
+    def _save(self, name):
+        return self.client.post(
+            f"/admin/feedback/feedbackresponse/{self.response.pk}/change/",
+            {
+                "assignment": self.assignment.pk,
+                "enrollment": self.enrollment.pk,
+                "trainee_name": name,
+                "status": ResponseStatus.APPROVED,
+                "exam_score": "",
+                "reviewer_notes": "",
+                "ratings-TOTAL_FORMS": "0", "ratings-INITIAL_FORMS": "0",
+                "ratings-MIN_NUM_FORMS": "0", "ratings-MAX_NUM_FORMS": "1000",
+                "notes-TOTAL_FORMS": "0", "notes-INITIAL_FORMS": "0",
+                "notes-MIN_NUM_FORMS": "0", "notes-MAX_NUM_FORMS": "1000",
+            },
+        )
+
+    def test_the_name_appears_on_the_screen(self):
+        body = self.client.get(
+            f"/admin/feedback/feedbackresponse/{self.response.pk}/change/"
+        ).content.decode()
+
+        self.assertIn("trainee_name", body)
+        self.assertIn("יצחק בסדיק", body)
+
+    def test_the_name_can_be_fixed_after_approval(self):
+        """זה המקרה בפועל: הטעות מתגלה אחרי ההגשה."""
+        self._save("יצחק בסדיך")
+
+        self.trainee.refresh_from_db()
+        self.assertEqual(self.trainee.full_name, "יצחק בסדיך")
+
+    def test_the_fix_is_written_to_the_audit_log(self):
+        from apps.core.models import AuditLog
+
+        before = AuditLog.objects.count()
+
+        self._save("יצחק בסדיך")
+
+        self.assertEqual(AuditLog.objects.count(), before + 1)
+        self.assertIn("יצחק בסדיך", AuditLog.objects.latest("at").note)
+
+    def test_the_history_of_the_trainee_is_kept(self):
+        """תיקון שם אינו יוצר חניך חדש — ההיסטוריה שלו נשמרת."""
+        before = Trainee.objects.count()
+
+        self._save("יצחק בסדיך")
+
+        self.assertEqual(Trainee.objects.count(), before)
+        self.assertEqual(self.trainee.enrollments.count(), 1)
+
+    def test_saving_without_a_change_leaves_the_log_alone(self):
+        from apps.core.models import AuditLog
+
+        before = AuditLog.objects.count()
+
+        self._save("יצחק בסדיק")
+
+        self.assertEqual(AuditLog.objects.count(), before)

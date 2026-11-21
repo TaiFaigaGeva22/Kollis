@@ -4,6 +4,8 @@ from django.db import models
 from django.urls import reverse
 from django.utils.html import format_html
 
+from apps.core.middleware import get_current_user
+from apps.core.models import AuditAction, AuditLog
 from apps.training import models as tm
 
 from apps.core.admin_utils import (
@@ -416,6 +418,66 @@ class FeedbackNoteInline(admin.TabularInline):
     fields = ("note_type", "order", "text")
 
 
+class FeedbackResponseForm(forms.ModelForm):
+    """
+    מוסיף את שם החניך למסך המשוב עצמו.
+
+    השם נשמר ברשומת החניך ולא במשוב, ולכן עד עכשיו צריך היה לעבור
+    למסך «חניכים» כדי לתקן שגיאת כתיב — בדיוק ברגע שבו עוברים על
+    המשוב ורואים אותה. התיקון כאן נוגע באותה רשומת חניך, ולכן הוא
+    מתוקן גם בהיסטוריה שלו ובכל מסמך שיופק מחדש.
+
+    אין כאן נעילה אחרי הגשה: טעות בשם מתגלה כמעט תמיד אחריה, ומסמך
+    שיוצא ללקוח עם שם שגוי הוא בדיוק מה שאסור.
+    """
+
+    trainee_name = forms.CharField(
+        label="שם החניך",
+        max_length=140,
+        required=True,
+        help_text="ניתן לתיקון בכל שלב, גם אחרי ההגשה והאישור. "
+                  "התיקון נשמר ברשומת החניך ומופיע בכל מסמך שיופק מחדש.",
+    )
+
+    class Meta:
+        model = FeedbackResponse
+        fields = "__all__"
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        trainee = self._trainee()
+        if trainee:
+            self.fields["trainee_name"].initial = trainee.full_name
+        else:
+            # משוב חדש שעוד אין לו חניך — השם ייקבע מהשיבוץ שייבחר
+            self.fields["trainee_name"].required = False
+            self.fields["trainee_name"].disabled = True
+            self.fields["trainee_name"].help_text = (
+                "יופיע אחרי בחירת החניך באימון ושמירה."
+            )
+
+    def _trainee(self):
+        enrollment = getattr(self.instance, "enrollment", None)
+        return getattr(enrollment, "trainee", None) if enrollment else None
+
+    def save(self, commit=True):
+        response = super().save(commit=commit)
+        trainee = self._trainee()
+        new_name = (self.cleaned_data.get("trainee_name") or "").strip()
+
+        if trainee and new_name and new_name != trainee.full_name:
+            was = trainee.full_name
+            trainee.full_name = new_name
+            trainee.save(update_fields=["full_name"])
+            AuditLog.record(
+                actor=get_current_user(),
+                action=AuditAction.UPDATE,
+                obj=trainee,
+                note=f"שם החניך שונה מ«{was}» ל«{new_name}» ממסך המשוב",
+            )
+        return response
+
+
 @admin.register(FeedbackResponse)
 class FeedbackResponseAdmin(admin.ModelAdmin):
     """
@@ -433,6 +495,7 @@ class FeedbackResponseAdmin(admin.ModelAdmin):
         "assignment__instructor__full_name",
         "assignment__form__training__name",
     )
+    form = FeedbackResponseForm
     inlines = [FeedbackRatingInline, FeedbackNoteInline]
     readonly_fields = (
         "submitted_at", "approved_at", "approved_by", "sent_at",
@@ -441,7 +504,9 @@ class FeedbackResponseAdmin(admin.ModelAdmin):
     actions = ["download_pdf_selected", "approve_selected"]
 
     fieldsets = (
-        (None, {"fields": ("assignment", "enrollment", "status")}),
+        (None, {
+            "fields": ("assignment", "enrollment", "trainee_name", "status"),
+        }),
         ("ציון מבחן", {"fields": ("exam_score",)}),
         ("בקרה", {"fields": ("missing_display", "reviewer_notes")}),
         ("מסמך", {"fields": ("document_links",)}),
