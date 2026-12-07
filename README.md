@@ -123,6 +123,7 @@ erDiagram
 ```
 
 הסבר מלא על ההיררכיה ועל ההחלטות שמאחוריה: **[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)**
+<br>גרסה ניתנת לעריכה של התרשים, לפתיחה ב-draw.io: **[docs/erd.drawio](docs/erd.drawio)**
 
 ---
 
