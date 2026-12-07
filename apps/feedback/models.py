@@ -48,7 +48,7 @@ class Criterion(SoftDeleteModel, TimeStampedModel):
         blank=True,
         related_name="criteria",
         help_text="בבניית משוב יוצגו רק הקריטריונים של סוג ההדרכה. "
-                  "בלי סימון — הקריטריון יוצג תמיד.",
+                  "בלי סימון - הקריטריון יוצג תמיד.",
     )
     is_active = models.BooleanField(
         "פעיל", default=True,
@@ -68,7 +68,7 @@ class Criterion(SoftDeleteModel, TimeStampedModel):
     def full_text(self) -> str:
         """הטקסט המלא כפי שהוא מופיע בטבלת המשוב."""
         if self.description:
-            return f"{self.title} — {self.description}"
+            return f"{self.title} - {self.description}"
         return self.title
 
 
@@ -110,7 +110,7 @@ class FeedbackForm(TimeStampedModel):
     instructor_adds_trainees = models.BooleanField(
         "המדריך מזין את שמות החניכים",
         default=True,
-        help_text="ברירת המחדל. לא צריך רשימת חניכים לפני השליחה — המדריך "
+        help_text="ברירת המחדל. לא צריך רשימת חניכים לפני השליחה - המדריך "
                   "מזין את השם בראש כל משוב. חניך ששמו והיחידה שלו כבר קיימים "
                   "במערכת ישויך לרשומה הקיימת, כדי לא לשבור את ההיסטוריה שלו. "
                   "לבטל רק כשרשימת החניכים הוזנה מראש.",
@@ -138,7 +138,7 @@ class FeedbackForm(TimeStampedModel):
         if self.training.has_submitted_feedback:
             raise ValidationError({
                 "training": "על המופע הזה כבר הוגשו משובים. אם מדובר בקבוצה "
-                            "חדשה ביום אחר — צריך לפתוח מופע חדש של האימון, "
+                            "חדשה ביום אחר - צריך לפתוח מופע חדש של האימון, "
                             "אחרת המדריך יראה גם את המשובים הקודמים.",
             })
 
@@ -277,13 +277,13 @@ class FeedbackFormCriterion(models.Model):
     def preview(self) -> str:
         """הנוסח שיוצג למדריך ובמסמך."""
         if self.description_snapshot:
-            return f"{self.title_snapshot} — {self.description_snapshot}"
+            return f"{self.title_snapshot} - {self.description_snapshot}"
         return self.title_snapshot
 
     @property
     def full_text(self) -> str:
         if self.description_snapshot:
-            return f"{self.title_snapshot} — {self.description_snapshot}"
+            return f"{self.title_snapshot} - {self.description_snapshot}"
         return self.title_snapshot
 
 
@@ -319,9 +319,9 @@ class FeedbackAssignment(TimeStampedModel):
     slots = models.PositiveIntegerField(
         "כמה חניכים המדריך הזה ממלא",
         default=0,
-        help_text="מדריך יחיד — להשאיר 0, ואז נלקח מספר החניכים של "
-                  "האימון. כמה מדריכים וידוע מראש איך מתחלקים — לרשום "
-                  "למשל 2 ו-3. כמה מדריכים ולא ידוע — להשאיר 0 בשניהם, "
+        help_text="מדריך יחיד - להשאיר 0, ואז נלקח מספר החניכים של "
+                  "האימון. כמה מדריכים וידוע מראש איך מתחלקים - לרשום "
+                  "למשל 2 ו-3. כמה מדריכים ולא ידוע - להשאיר 0 בשניהם, "
                   "וכל אחד ימלא כמה שצריך ויגיש כשסיים.",
     )
 
@@ -566,7 +566,7 @@ class FeedbackRating(models.Model):
         ordering = ["form_criterion__order"]
 
     def __str__(self) -> str:
-        return f"{self.form_criterion.title_snapshot}: {self.score or '—'}"
+        return f"{self.form_criterion.title_snapshot}: {self.score or '-'}"
 
 
 class NoteType(models.TextChoices):

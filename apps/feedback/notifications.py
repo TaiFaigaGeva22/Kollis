@@ -33,7 +33,7 @@ def notification_status() -> str:
         return "לא מוגדרת כתובת לקבלת התראות (FEEDBACK_NOTIFY_EMAILS)"
     if not getattr(settings, "EMAIL_HOST", ""):
         return (
-            f"כתובת מוגדרת ({', '.join(to)}), אך לא הוגדר שרת דואר — "
+            f"כתובת מוגדרת ({', '.join(to)}), אך לא הוגדר שרת דואר - "
             "ההודעות נכתבות ליומן השרת במקום להישלח"
         )
     return f"התראות נשלחות אל {', '.join(to)}"
@@ -83,7 +83,7 @@ def notify_feedback_submitted(assignment, count: int) -> bool:
     base = getattr(settings, "SITE_BASE_URL", "").rstrip("/")
     review_url = f"{base}/admin/feedback/feedbackresponse/?assignment__id__exact={assignment.pk}"
 
-    subject = f"[קוליס] {assignment.instructor.full_name} הגיש {count} משובים — {training.display_name}"
+    subject = f"[קוליס] {assignment.instructor.full_name} הגיש {count} משובים - {training.display_name}"
     body = "\n".join([
         f"המדריך {assignment.instructor.full_name} סיים למלא ושלח {count} משובים.",
         "",
@@ -94,7 +94,7 @@ def notify_feedback_submitted(assignment, count: int) -> bool:
         "לבקרה ולאישור:",
         review_url,
         "",
-        "— הודעה אוטומטית ממערכת קוליס",
+        "- הודעה אוטומטית ממערכת קוליס",
     ])
 
     try:

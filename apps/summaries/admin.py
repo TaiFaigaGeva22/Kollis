@@ -41,7 +41,7 @@ class TrainingSummaryAdmin(admin.ModelAdmin):
     @admin.display(description="מסמך הסיכום")
     def document_links(self, obj):
         if not obj.pk:
-            return "—"
+            return "-"
         return links(
             ("תצוגה מקדימה", reverse("docs:summary", args=[obj.pk])),
             ("הורדת PDF", reverse("docs:summary_pdf", args=[obj.pk])),
@@ -50,7 +50,7 @@ class TrainingSummaryAdmin(admin.ModelAdmin):
     @admin.display(description="ממוצע קבוצתי לכל קריטריון")
     def averages_display(self, obj):
         if not obj.pk:
-            return "—"
+            return "-"
         rows = obj.criteria_averages()
         if not rows:
             return "אין עדיין משובים מאושרים לאימון הזה."
@@ -69,13 +69,13 @@ class TrainingSummaryAdmin(admin.ModelAdmin):
     @admin.display(description="דגשי שיפור שכתבו המדריכים במשובים")
     def improve_helper(self, obj):
         if not obj.pk:
-            return "—"
+            return "-"
         return self._notes_table(obj.improve_notes_from_feedback(), "אין עדיין.")
 
     @admin.display(description="דגשי שימור שכתבו המדריכים במשובים")
     def maintain_helper(self, obj):
         if not obj.pk:
-            return "—"
+            return "-"
         return self._notes_table(obj.maintain_notes_from_feedback(), "אין עדיין.")
 
     @admin.action(description="אישור הסיכומים שנבחרו")

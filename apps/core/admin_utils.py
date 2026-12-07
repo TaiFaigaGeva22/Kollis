@@ -132,7 +132,7 @@ def send_buttons(*, url: str, phone: str = "", email: str = "", message: str = "
         ))
 
     if not buttons:
-        return tag("אין טלפון או דוא״ל למדריך — אפשר להעתיק את הקישור ידנית", GREY)
+        return tag("אין טלפון או דוא״ל למדריך - אפשר להעתיק את הקישור ידנית", GREY)
 
     return format_html_join(
         mark_safe(" "),

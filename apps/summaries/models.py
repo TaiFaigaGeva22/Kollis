@@ -38,7 +38,7 @@ class TrainingSummary(TimeStampedModel):
 
     exceptional_events = models.TextField(
         "אירועים חריגים", blank=True,
-        help_text="אם אין — לכתוב «ללא».",
+        help_text="אם אין - לכתוב «ללא».",
     )
 
     lessons = models.TextField(
@@ -47,7 +47,7 @@ class TrainingSummary(TimeStampedModel):
     )
 
     # --- סיכום חניכים -------------------------------------------------
-    trainee_summary = models.TextField("סיכום חניכים — פתיח", blank=True)
+    trainee_summary = models.TextField("סיכום חניכים - פתיח", blank=True)
     trainee_maintain = models.TextField("דגשים לשימור (חניכים)", blank=True)
     trainee_improve = models.TextField("דגשים לשיפור (חניכים)", blank=True)
 
@@ -92,7 +92,7 @@ class TrainingSummary(TimeStampedModel):
     @property
     def display_title(self) -> str:
         """נבנית משם האימון, ולכן אין צורך להקליד אותה."""
-        return self.title or f"סיכום — {self.training.name}"
+        return self.title or f"סיכום - {self.training.name}"
 
     # -- נתונים מחושבים -------------------------------------------------
 

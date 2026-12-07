@@ -36,11 +36,11 @@ class Command(BaseCommand):
         password = os.environ.get("BOOTSTRAP_ADMIN_PASSWORD", "")
 
         if not username or not password:
-            self.stdout.write("לא הוגדרו משתני יצירת משתמש — מדלג.")
+            self.stdout.write("לא הוגדרו משתני יצירת משתמש - מדלג.")
             return
 
         if User.objects.filter(username=username).exists():
-            self.stdout.write(f"המשתמש «{username}» כבר קיים — לא נוגע בו.")
+            self.stdout.write(f"המשתמש «{username}» כבר קיים - לא נוגע בו.")
             return
 
         User.objects.create_superuser(

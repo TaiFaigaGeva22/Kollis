@@ -195,7 +195,7 @@ class TrainingAdmin(admin.ModelAdmin):
     fieldsets = (
         (None, {
             "fields": ("project", "course"),
-            "description": "השם נבחר מהמאגר. אותו שם יכול לחזור בכמה תאריכים — "
+            "description": "השם נבחר מהמאגר. אותו שם יכול לחזור בכמה תאריכים - "
                            "כל תאריך הוא מופע נפרד עם חניכים ומשובים משלו.",
         }),
         ("מהפרויקט", {
@@ -235,7 +235,7 @@ class TrainingAdmin(admin.ModelAdmin):
     @admin.display(description="משוב")
     def feedback_display(self, obj):
         if not obj.pk:
-            return "—"
+            return "-"
         new_round = ("פתיחת סבב חדש (יום אחר, קבוצה אחרת)",
                      reverse("admin:training_training_new_round", args=[obj.pk]))
 
@@ -257,7 +257,7 @@ class TrainingAdmin(admin.ModelAdmin):
     @admin.display(description="מצב הסבב")
     def round_state(self, obj):
         if not obj.pk:
-            return "—"
+            return "-"
         if obj.has_submitted_feedback:
             return tag("משובים הוגשו", GREEN, bold=True)
         if obj.enrollments.exists():
@@ -297,11 +297,11 @@ class TrainingAdmin(admin.ModelAdmin):
         fresh = source.open_new_round(by=request.user)
 
         note = ("נפתח מופע חדש של אותו אימון, בלי חניכים ובלי משובים. "
-                "צריך לקבוע לו תאריך — התאריך הוא שמבדיל בינו לבין "
+                "צריך לקבוע לו תאריך - התאריך הוא שמבדיל בינו לבין "
                 "הסבב הקודם.")
         copied = fresh.feedback_forms.first()
         if copied:
-            note += (f" תבנית המשוב הועתקה מהסבב הקודם — "
+            note += (f" תבנית המשוב הועתקה מהסבב הקודם - "
                      f"{copied.items.count()} קריטריונים, בלי המילויים.")
         messages.success(request, note)
         return redirect("admin:training_training_change", fresh.pk)
@@ -353,7 +353,7 @@ class TraineeAdmin(admin.ModelAdmin):
         ("פרטים", {"fields": ("prior_certifications", "country")}),
         ("תעודה", {
             "fields": ("gender",),
-            "description": "משפיע רק על ניסוח התעודה — «ביצע» מול «ביצעה».",
+            "description": "משפיע רק על ניסוח התעודה - «ביצע» מול «ביצעה».",
         }),
         ("הערות", {"fields": ("notes",)}),
     )

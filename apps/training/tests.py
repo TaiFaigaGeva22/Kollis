@@ -172,7 +172,7 @@ class NewRoundActionTests(TestCase):
         self.source = Training.objects.create(
             project=self.project, course=self.course,
             start_date=date(2026, 9, 7), expected_trainees=4,
-            certificate_course_name="רענון קיץ — נהיגה מתקדמת",
+            certificate_course_name="רענון קיץ - נהיגה מתקדמת",
         )
         trainee = Trainee.objects.create(full_name="חניך קודם")
         Enrollment.objects.create(training=self.source, trainee=trainee, serial=1)
@@ -184,7 +184,7 @@ class NewRoundActionTests(TestCase):
         self.assertEqual(fresh.course, self.course)
         self.assertEqual(fresh.project, self.project)
         self.assertEqual(fresh.expected_trainees, 4)
-        self.assertEqual(fresh.certificate_course_name, "רענון קיץ — נהיגה מתקדמת")
+        self.assertEqual(fresh.certificate_course_name, "רענון קיץ - נהיגה מתקדמת")
 
     def test_it_does_not_copy_trainees(self):
         self.client.get(f"/admin/training/training/{self.source.pk}/new-round/")

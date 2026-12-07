@@ -17,7 +17,7 @@
 
 <table class="details">
   <tbody>
-    <tr><td>תאריכי אימון</td><td>{{ training.date_range_display|default:"—" }}</td></tr>
+    <tr><td>תאריכי אימון</td><td>{{ training.date_range_display|default:"-" }}</td></tr>
     <tr><td>כמות חניכים</td><td>{{ trainee_names|length }}</td></tr>
     <tr><td>כמות מדריכים</td><td>{{ training.instructor_count }}</td></tr>
     {% if training.vehicle_display %}
@@ -39,7 +39,7 @@
 {% endif %}
 
 {% for day in days %}
-  <h2>לו״ז עקרוני ותכנים שבוצעו — יום {{ day.day_number }}{% if day.date %} · {{ day.date|date:"j.n.Y" }}{% endif %}</h2>
+  <h2>לו״ז עקרוני ותכנים שבוצעו - יום {{ day.day_number }}{% if day.date %} · {{ day.date|date:"j.n.Y" }}{% endif %}</h2>
   {% if day.syllabus %}
     <div class="plain">{{ day.syllabus }}</div>
   {% else %}
@@ -61,7 +61,7 @@
         <tr>
           <td>{{ row.serial }}</td>
           <td>{{ row.name }}</td>
-          <td class="num">{{ row.score|default:"—" }}</td>
+          <td class="num">{{ row.score|default:"-" }}</td>
         </tr>
       {% endfor %}
     </tbody>

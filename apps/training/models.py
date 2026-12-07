@@ -135,7 +135,7 @@ class Instructor(SoftDeleteModel, TimeStampedModel):
     is_active = models.BooleanField(
         "פעיל לשיבוץ",
         default=True,
-        help_text="תשובה 1.5 — מדריך שמפסיק לעבוד יורד מהאפשרויות לשיבוץ, "
+        help_text="תשובה 1.5 - מדריך שמפסיק לעבוד יורד מהאפשרויות לשיבוץ, "
                   "והמשובים שכתב נשמרים.",
     )
     notes = models.TextField("הערות", blank=True)
@@ -258,7 +258,7 @@ class Project(SoftDeleteModel, TimeStampedModel):
             return ""
         if not end or end == start:
             return f"{start.day}.{start.month}.{start.year}"
-        return f"{start.day}.{start.month}.{start.year} – {end.day}.{end.month}.{end.year}"
+        return f"{start.day}.{start.month}.{start.year} - {end.day}.{end.month}.{end.year}"
 
     def missing_fields(self) -> list[str]:
         """מה עוד לא מולא — מוצג כתזכורת, לא כחסימה."""
@@ -285,7 +285,7 @@ class Training(SoftDeleteModel, TimeStampedModel):
         null=True,
         blank=True,
         related_name="trainings",
-        help_text="נבחר מהמאגר. אותו שם יכול לחזור בכמה תאריכים — כל תאריך "
+        help_text="נבחר מהמאגר. אותו שם יכול לחזור בכמה תאריכים - כל תאריך "
                   "הוא מופע נפרד עם חניכים ומשובים משלו.",
     )
     name = models.CharField(
@@ -321,12 +321,12 @@ class Training(SoftDeleteModel, TimeStampedModel):
         null=True,
         blank=True,
         related_name="trainings",
-        help_text="אם ריק — תשמש תבנית ברירת המחדל.",
+        help_text="אם ריק - תשמש תבנית ברירת המחדל.",
     )
     certificate_course_name = models.CharField(
         "שם הקורס בתעודה", max_length=200, blank=True,
         help_text="השם כפי שהוא צריך להופיע על התעודה. לדוגמה: "
-                  "«רענון קיץ — נהיגה מתקדמת». אם ריק — ישמש שם האימון.",
+                  "«רענון קיץ - נהיגה מתקדמת». אם ריק - ישמש שם האימון.",
     )
 
     notes = models.TextField("הערות", blank=True)

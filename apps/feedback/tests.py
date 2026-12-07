@@ -788,7 +788,7 @@ class CriterionBankTests(TestCase):
         self.assertEqual(item.description_snapshot, "צפי ותכנון, מיקום נכון בכביש")
         self.assertEqual(item.order, 1)
         self.assertEqual(
-            item.preview, "נהיגה בכביש מהיר — צפי ותכנון, מיקום נכון בכביש"
+            item.preview, "נהיגה בכביש מהיר - צפי ותכנון, מיקום נכון בכביש"
         )
 
     def test_criteria_keep_the_order_they_were_added_in(self):

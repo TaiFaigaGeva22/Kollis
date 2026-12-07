@@ -165,7 +165,7 @@ class Command(BaseCommand):
         OUTPUT.parent.mkdir(parents=True, exist_ok=True)
         OUTPUT.write_text(build(), encoding="utf-8")
         self.stdout.write(self.style.SUCCESS(
-            f"נוצר {OUTPUT} — {len(ENTITIES)} טבלאות, {len(EDGES)} קשרים"
+            f"נוצר {OUTPUT} - {len(ENTITIES)} טבלאות, {len(EDGES)} קשרים"
         ))
 
     def _verify(self):

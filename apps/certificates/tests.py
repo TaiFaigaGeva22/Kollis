@@ -27,7 +27,7 @@ class CertificateFixture(TestCase):
         self.template = CertificateTemplate.objects.create(
             name="תעודה סטנדרטית",
             is_default=True,
-            intro_line="וזאת לתעודה כי –",
+            intro_line="וזאת לתעודה כי -",
             body_template="ביצע בהצלחה {course}",
             body_template_female="ביצעה בהצלחה {course}",
             signatory_name="IDAN VOSCO",
@@ -39,7 +39,7 @@ class CertificateFixture(TestCase):
             project=project,
             name="מחזור אוגוסט",
             end_date=date(2026, 9, 2),
-            certificate_course_name="רענון קיץ — נהיגה מתקדמת",
+            certificate_course_name="רענון קיץ - נהיגה מתקדמת",
         )
         self.trainee = Trainee.objects.create(full_name="ישראל ישראלי")
         self.enrollment = Enrollment.objects.create(
@@ -56,7 +56,7 @@ class CertificateContentTests(CertificateFixture):
         body = page.content.decode()
         self.assertIn("ישראל ישראלי", body)
         self.assertIn("וזאת לתעודה כי", body)
-        self.assertIn("ביצע בהצלחה רענון קיץ — נהיגה מתקדמת", body)
+        self.assertIn("ביצע בהצלחה רענון קיץ - נהיגה מתקדמת", body)
         self.assertIn("2.9.2026", body)
         self.assertIn("IDAN VOSCO", body)
 
@@ -109,7 +109,7 @@ class CertificateContentTests(CertificateFixture):
         ).content.decode()
 
         self.assertIn("ניתנת בזאת תעודה ל", body)
-        self.assertIn("סיים את רענון קיץ — נהיגה מתקדמת מטעם רכבת ישראל", body)
+        self.assertIn("סיים את רענון קיץ - נהיגה מתקדמת מטעם רכבת ישראל", body)
         self.assertIn("שם אחר", body)
 
     def test_colours_come_from_the_template(self):

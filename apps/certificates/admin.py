@@ -34,7 +34,7 @@ class CertificateTemplateAdmin(admin.ModelAdmin):
         ("לוגו ותאריך", {"fields": ("logo", "date_caption")}),
         ("קוד סריקה", {
             "fields": ("qr_content",),
-            "description": "אם ריק — לא יופיע קוד סריקה על התעודה.",
+            "description": "אם ריק - לא יופיע קוד סריקה על התעודה.",
         }),
         ("צבעים", {
             "fields": ("background_color", "text_color", "accent_color"),

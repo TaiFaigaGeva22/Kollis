@@ -22,7 +22,7 @@ class CompanyProfile(models.Model):
 
     logo = models.FileField(
         "לוגו למסמכים", upload_to="brand/", blank=True,
-        help_text="אם ריק — ישמש הלוגו המובנה. עדיף SVG או PNG שקוף.",
+        help_text="אם ריק - ישמש הלוגו המובנה. עדיף SVG או PNG שקוף.",
     )
     show_watermark = models.BooleanField(
         "סמל דהוי ברקע המסמך", default=True,

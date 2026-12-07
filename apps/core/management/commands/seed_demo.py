@@ -94,7 +94,7 @@ class Command(BaseCommand):
             },
         )
         vehicle = Vehicle.objects.filter(
-            name="טויוטה היילקס ממוגן – פלסן רא״ם"
+            name="טויוטה היילקס ממוגן - פלסן רא״ם"
         ).first()
         if vehicle:
             training.vehicles.add(vehicle)
@@ -163,4 +163,4 @@ class Command(BaseCommand):
             counts.append(f"{model._meta.verbose_name}: {qs.count()}")
             qs.delete()
 
-        self.stdout.write(self.style.WARNING("נתוני ההדגמה נמחקו — " + "، ".join(counts)))
+        self.stdout.write(self.style.WARNING("נתוני ההדגמה נמחקו - " + "، ".join(counts)))

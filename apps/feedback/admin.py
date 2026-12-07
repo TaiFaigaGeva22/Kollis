@@ -78,7 +78,7 @@ class DuplicateFeedbackFormForm(forms.Form):
     mode = forms.ChoiceField(
         label="להעתיק אל",
         choices=[
-            (NEW_ROUND, "מופע חדש של אותו אימון — רק תאריך אחר"),
+            (NEW_ROUND, "מופע חדש של אותו אימון - רק תאריך אחר"),
             (EXISTING, "אימון אחר שכבר קיים"),
         ],
         widget=forms.RadioSelect,
@@ -88,7 +88,7 @@ class DuplicateFeedbackFormForm(forms.Form):
         label="תאריך המופע החדש",
         required=False,
         widget=forms.DateInput(attrs={"type": "date"}),
-        help_text="אותו שם אימון, אותו לקוח, אותם רכבים — יום אחר.",
+        help_text="אותו שם אימון, אותו לקוח, אותם רכבים - יום אחר.",
     )
     training = forms.ModelChoiceField(
         label="האימון הקיים",
@@ -137,7 +137,7 @@ class FeedbackFormCriterionInline(admin.TabularInline):
     ordering = ("order",)
     verbose_name = "קריטריון במשוב"
     verbose_name_plural = (
-        "קריטריונים במשוב — לבחור מהמאגר, והנוסח נפתח לעריכה"
+        "קריטריונים במשוב - לבחור מהמאגר, והנוסח נפתח לעריכה"
     )
 
     # שדה פירוט בגובה מלא היה מרסק את השורה. שתי שורות מספיקות לנוסח
@@ -226,7 +226,7 @@ class FeedbackAssignmentInline(admin.TabularInline):
     @admin.display(description="מצב המילוי")
     def progress_display(self, obj):
         if not obj.pk:
-            return "—"
+            return "-"
         return assignment_progress(obj)
 
 
@@ -244,11 +244,11 @@ class FeedbackFormAdmin(admin.ModelAdmin):
         ("נשלף מהאימון", {
             "fields": ("from_training_display",),
             "description": "כותרת, סוגי רכב ומספר חניכים נלקחים מהאימון. "
-                           "לשינוי — לערוך את האימון.",
+                           "לשינוי - לערוך את האימון.",
         }),
         ("מעקב", {
             "fields": ("coverage_display",),
-            "description": "כמה מחניכי האימון כבר קיבלו משוב — מכל "
+            "description": "כמה מחניכי האימון כבר קיבלו משוב - מכל "
                            "המדריכים יחד.",
         }),
         ("תוכן הטופס", {"fields": ("include_exam_score", "notes_to_instructor")}),
@@ -325,7 +325,7 @@ class FeedbackFormAdmin(admin.ModelAdmin):
                 else:
                     self.message_user(
                         request,
-                        f"התבנית הועתקה אל «{target}» — "
+                        f"התבנית הועתקה אל «{target}» - "
                         f"{copy.items.count()} קריטריונים, בלי משובים.",
                     )
                     return redirect("admin:feedback_feedbackform_change", copy.pk)
@@ -516,7 +516,7 @@ class FeedbackResponseAdmin(admin.ModelAdmin):
     @admin.display(description="מסמך המשוב")
     def document_links(self, obj):
         if not obj.pk:
-            return "—"
+            return "-"
         return links(
             ("תצוגה מקדימה", reverse("docs:feedback", args=[obj.pk])),
             ("הורדת PDF", reverse("docs:feedback_pdf", args=[obj.pk])),
@@ -537,18 +537,18 @@ class FeedbackResponseAdmin(admin.ModelAdmin):
     @admin.display(description="ממוצע")
     def average_display(self, obj):
         avg = obj.average_score
-        return avg if avg is not None else "—"
+        return avg if avg is not None else "-"
 
     @admin.display(description="חסר להגשה")
     def missing_display(self, obj):
         if not obj.pk:
-            return "—"
+            return "-"
         problems = obj.missing_for_submit()
         if not problems:
             return tag("הכל מלא", GREEN)
         return bullet_list(problems, AMBER)
 
-    @admin.action(description="הורדת המשובים שנבחרו — קובץ PDF נפרד לכל אחד")
+    @admin.action(description="הורדת המשובים שנבחרו - קובץ PDF נפרד לכל אחד")
     def download_pdf_selected(self, request, queryset):
         """
         מסמנים משובים ברשימה ומורידים את כולם בפעם אחת.
@@ -572,7 +572,7 @@ class FeedbackResponseAdmin(admin.ModelAdmin):
             self.message_user(
                 request,
                 f"נבחרו {len(responses)} משובים. אפשר להוריד עד {BUNDLE_LIMIT} "
-                f"בפעם אחת — כדאי לסמן פחות ולחזור על הפעולה.",
+                f"בפעם אחת - כדאי לסמן פחות ולחזור על הפעולה.",
                 level=messages.WARNING,
             )
             return None
@@ -612,7 +612,7 @@ class FeedbackAssignmentAdmin(admin.ModelAdmin):
     fieldsets = (
         (None, {
             "fields": ("form", "instructor", "slots"),
-            "description": "כשיש כמה מדריכים באימון אחד — לחלק ביניהם את "
+            "description": "כשיש כמה מדריכים באימון אחד - לחלק ביניהם את "
                            "מספר החניכים. כל מדריך יראה רק את אלה שהוא "
                            "פתח, ויוכל להגיש בלי להמתין לחברו.",
         }),
@@ -662,7 +662,7 @@ class FeedbackAssignmentAdmin(admin.ModelAdmin):
     @admin.display(description="שליחה בלחיצה")
     def send_display(self, obj):
         if not obj.pk:
-            return "—"
+            return "-"
         if not obj.is_usable:
             return tag("הקישור אינו בתוקף", RED)
         return assignment_send_buttons(obj)
@@ -670,7 +670,7 @@ class FeedbackAssignmentAdmin(admin.ModelAdmin):
     @admin.display(description="או להעתיק ידנית")
     def link_display(self, obj):
         if not obj.pk:
-            return "—"
+            return "-"
         if not obj.is_usable:
             return tag("הקישור אינו בתוקף", RED)
         return copyable_link(obj.url)
@@ -678,7 +678,7 @@ class FeedbackAssignmentAdmin(admin.ModelAdmin):
     @admin.display(description="נוסח ההודעה")
     def message_display(self, obj):
         if not obj.pk:
-            return "—"
+            return "-"
         return format_html(
             '<pre style="white-space:pre-wrap;margin:0;font-family:inherit;'
             'background:#f6f8f7;padding:8px;border-radius:6px">{}</pre>',
@@ -688,5 +688,5 @@ class FeedbackAssignmentAdmin(admin.ModelAdmin):
     @admin.display(description="מצב המילוי")
     def progress_display(self, obj):
         if not obj.pk:
-            return "—"
+            return "-"
         return assignment_progress(obj)

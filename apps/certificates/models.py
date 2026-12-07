@@ -16,7 +16,7 @@ from apps.core.models import TimeStampedModel
 class CertificateTemplate(TimeStampedModel):
     name = models.CharField(
         "שם התבנית", max_length=120,
-        help_text="לשימוש פנימי בלבד. לדוגמה: «תעודה — רכבת ישראל».",
+        help_text="לשימוש פנימי בלבד. לדוגמה: «תעודה - רכבת ישראל».",
     )
     is_default = models.BooleanField(
         "תבנית ברירת מחדל", default=False,
@@ -26,7 +26,7 @@ class CertificateTemplate(TimeStampedModel):
     # ---- תוכן ----------------------------------------------------
 
     intro_line = models.CharField(
-        "שורה מעל השם", max_length=120, default="וזאת לתעודה כי –",
+        "שורה מעל השם", max_length=120, default="וזאת לתעודה כי -",
     )
     body_template = models.CharField(
         "משפט מתחת לשם", max_length=250,
@@ -35,9 +35,9 @@ class CertificateTemplate(TimeStampedModel):
                   "{date} תאריך · {trainee} שם החניך",
     )
     body_template_female = models.CharField(
-        "משפט מתחת לשם — לשון נקבה", max_length=250, blank=True,
+        "משפט מתחת לשם - לשון נקבה", max_length=250, blank=True,
         default="ביצעה בהצלחה {course}",
-        help_text="ישמש כשידוע שהחניכה היא אישה. אם ריק — ישמש המשפט הרגיל.",
+        help_text="ישמש כשידוע שהחניכה היא אישה. אם ריק - ישמש המשפט הרגיל.",
     )
 
     # ---- חתימה ---------------------------------------------------
@@ -47,7 +47,7 @@ class CertificateTemplate(TimeStampedModel):
     )
     signatory_caption = models.CharField(
         "כיתוב מתחת לחתימה", max_length=60, blank=True, default="",
-        help_text="לדוגמה: «חתימה». אם ריק — יופיע שם החותם בלבד.",
+        help_text="לדוגמה: «חתימה». אם ריק - יופיע שם החותם בלבד.",
     )
     signature_image = models.FileField(
         "תמונת חתימה", upload_to="certificates/", blank=True,
@@ -58,7 +58,7 @@ class CertificateTemplate(TimeStampedModel):
 
     logo = models.FileField(
         "לוגו ראשי", upload_to="certificates/", blank=True,
-        help_text="אם ריק — ישמש הלוגו של קוליס.",
+        help_text="אם ריק - ישמש הלוגו של קוליס.",
     )
     date_caption = models.CharField("כיתוב מתחת לתאריך", max_length=40, blank=True, default="DATE")
 
@@ -66,7 +66,7 @@ class CertificateTemplate(TimeStampedModel):
 
     qr_content = models.CharField(
         "תוכן קוד הסריקה", max_length=300, blank=True,
-        help_text="אפשר לשלב את אותם שדות. אם ריק — לא יופיע קוד סריקה.",
+        help_text="אפשר לשלב את אותם שדות. אם ריק - לא יופיע קוד סריקה.",
     )
 
     # ---- עיצוב ---------------------------------------------------

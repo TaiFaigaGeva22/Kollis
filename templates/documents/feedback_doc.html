@@ -17,7 +17,7 @@
 <h2>פרטי אימון</h2>
 <table class="details">
   <tbody>
-    {# שורה בלי ערך פשוט לא מוצגת — עדיף מקו מפריד ריק במסמך ללקוח #}
+    {# שורה בלי ערך פשוט לא מוצגת - עדיף מקו מפריד ריק במסמך ללקוח #}
     {% if training.date_range_display %}
     <tr>
       <td>תאריך אימון</td>
@@ -65,7 +65,7 @@
             <span class="crit-desc">{{ rating.form_criterion.description_snapshot }}</span>
           {% endif %}
         </td>
-        <td class="score">{{ rating.score|default:"—" }}</td>
+        <td class="score">{{ rating.score|default:"-" }}</td>
         <td>{{ rating.comment|default:"" }}</td>
       </tr>
     {% endfor %}

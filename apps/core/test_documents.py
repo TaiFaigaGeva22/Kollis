@@ -65,7 +65,7 @@ class DocumentFixture(TestCase):
             end_date=date(2026, 8, 26),
         )
         self.training.vehicles.add(
-            Vehicle.objects.create(name="טויוטה היילקס ממוגן – פלסן רא״ם")
+            Vehicle.objects.create(name="טויוטה היילקס ממוגן - פלסן רא״ם")
         )
         TrainingDay.objects.create(
             training=self.training, day_number=1, date=date(2026, 8, 25),
@@ -116,7 +116,7 @@ class DocumentFixture(TestCase):
             note_type=NoteType.IMPROVE, text="נדרש חיזוק בעולם השטח", order=0
         )
         self.response.notes.create(
-            note_type=NoteType.IMPROVE, text="החלטיות בנהיגה – אין מקום להססנות", order=1
+            note_type=NoteType.IMPROVE, text="החלטיות בנהיגה - אין מקום להססנות", order=1
         )
         self.response.notes.create(
             note_type=NoteType.MAINTAIN, text="השתתפות ומעורבות מצוינת בשיעורים", order=0
@@ -146,7 +146,7 @@ class FeedbackDocumentTests(DocumentFixture):
         # פרטי אימון
         self.assertIn("שמואל פלהיימר", body)
         self.assertIn("ישראל ישראלי", body)
-        self.assertIn("טויוטה היילקס ממוגן – פלסן רא״ם", body)
+        self.assertIn("טויוטה היילקס ממוגן - פלסן רא״ם", body)
         self.assertIn("25-26.8.2026", body)
         # קריטריונים, דירוגים ופירוט
         self.assertIn("נהיגת שטח", body)
@@ -193,7 +193,7 @@ class FeedbackDocumentTests(DocumentFixture):
             f"/docs/feedback/{self.response.pk}/"
         ).content.decode()
 
-        self.assertIn("טויוטה היילקס ממוגן – פלסן רא״ם", body)
+        self.assertIn("טויוטה היילקס ממוגן - פלסן רא״ם", body)
         self.assertIn("פורד רנג׳ר", body)
 
     def test_the_date_row_is_left_out_when_the_training_has_no_dates(self):

@@ -24,7 +24,7 @@ TRAINING_TYPES = [
 VEHICLES = [
     ("טויוטה היילקס", 1),
     ("טויוטה היילקס אדוונצ׳ר 2.8 משודרג", 2),
-    ("טויוטה היילקס ממוגן – פלסן רא״ם", 3),
+    ("טויוטה היילקס ממוגן - פלסן רא״ם", 3),
 ]
 
 # (כותרת, משפט מפרט, קטגוריה, סוגי הדרכה, סדר)
@@ -156,7 +156,7 @@ class Command(BaseCommand):
         CertificateTemplate.objects.create(
             name="תעודה סטנדרטית",
             is_default=True,
-            intro_line="וזאת לתעודה כי –",
+            intro_line="וזאת לתעודה כי -",
             body_template="ביצע בהצלחה {course}",
             body_template_female="ביצעה בהצלחה {course}",
             signatory_name="IDAN VOSCO",
