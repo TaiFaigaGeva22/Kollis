@@ -1391,26 +1391,26 @@ class EditTraineeNameFromResponseTests(TestCase):
 
     def test_the_name_can_be_fixed_after_approval(self):
         """זה המקרה בפועל: הטעות מתגלה אחרי ההגשה."""
-        self._save("חניך לדוגמה")
+        self._save("חניך לדוגמה מתוקן")
 
         self.trainee.refresh_from_db()
-        self.assertEqual(self.trainee.full_name, "חניך לדוגמה")
+        self.assertEqual(self.trainee.full_name, "חניך לדוגמה מתוקן")
 
     def test_the_fix_is_written_to_the_audit_log(self):
         from apps.core.models import AuditLog
 
         before = AuditLog.objects.count()
 
-        self._save("חניך לדוגמה")
+        self._save("חניך לדוגמה מתוקן")
 
         self.assertEqual(AuditLog.objects.count(), before + 1)
-        self.assertIn("חניך לדוגמה", AuditLog.objects.latest("at").note)
+        self.assertIn("חניך לדוגמה מתוקן", AuditLog.objects.latest("at").note)
 
     def test_the_history_of_the_trainee_is_kept(self):
         """תיקון שם אינו יוצר חניך חדש — ההיסטוריה שלו נשמרת."""
         before = Trainee.objects.count()
 
-        self._save("חניך לדוגמה")
+        self._save("חניך לדוגמה מתוקן")
 
         self.assertEqual(Trainee.objects.count(), before)
         self.assertEqual(self.trainee.enrollments.count(), 1)
