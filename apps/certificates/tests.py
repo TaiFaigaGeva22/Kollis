@@ -33,7 +33,7 @@ class CertificateFixture(TestCase):
             signatory_name="IDAN VOSCO",
         )
 
-        client_obj = Client.objects.create(name="רכבת ישראל")
+        client_obj = Client.objects.create(name="ארגון לדוגמה")
         project = Project.objects.create(name="נהיגה מתקדמת", client=client_obj)
         self.training = Training.objects.create(
             project=project,
@@ -109,7 +109,7 @@ class CertificateContentTests(CertificateFixture):
         ).content.decode()
 
         self.assertIn("ניתנת בזאת תעודה ל", body)
-        self.assertIn("סיים את רענון קיץ - נהיגה מתקדמת מטעם רכבת ישראל", body)
+        self.assertIn("סיים את רענון קיץ - נהיגה מתקדמת מטעם ארגון לדוגמה", body)
         self.assertIn("שם אחר", body)
 
     def test_colours_come_from_the_template(self):

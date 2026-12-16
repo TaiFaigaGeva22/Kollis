@@ -16,7 +16,7 @@ from apps.core.models import TimeStampedModel
 class CertificateTemplate(TimeStampedModel):
     name = models.CharField(
         "שם התבנית", max_length=120,
-        help_text="לשימוש פנימי בלבד. לדוגמה: «תעודה - רכבת ישראל».",
+        help_text="לשימוש פנימי בלבד. לדוגמה: «תעודה - ארגון לדוגמה».",
     )
     is_default = models.BooleanField(
         "תבנית ברירת מחדל", default=False,

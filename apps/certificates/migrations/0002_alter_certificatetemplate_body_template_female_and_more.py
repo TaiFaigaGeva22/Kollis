@@ -28,7 +28,7 @@ class Migration(migrations.Migration):
         migrations.AlterField(
             model_name='certificatetemplate',
             name='name',
-            field=models.CharField(help_text='לשימוש פנימי בלבד. לדוגמה: «תעודה - רכבת ישראל».', max_length=120, verbose_name='שם התבנית'),
+            field=models.CharField(help_text='לשימוש פנימי בלבד. לדוגמה: «תעודה - ארגון לדוגמה».', max_length=120, verbose_name='שם התבנית'),
         ),
         migrations.AlterField(
             model_name='certificatetemplate',

@@ -46,7 +46,7 @@ class Migration(migrations.Migration):
                 ('id', models.BigAutoField(auto_created=True, primary_key=True, serialize=False, verbose_name='ID')),
                 ('created_at', models.DateTimeField(auto_now_add=True, verbose_name='נוצר בתאריך')),
                 ('updated_at', models.DateTimeField(auto_now=True, verbose_name='עודכן בתאריך')),
-                ('title', models.CharField(help_text='לדוגמה: «אימון נהיגה מתקדמת — רכבת ישראל · משוב נהג»', max_length=250, verbose_name='כותרת המשוב')),
+                ('title', models.CharField(help_text='לדוגמה: «אימון נהיגה מתקדמת — ארגון לדוגמה · משוב נהג»', max_length=250, verbose_name='כותרת המשוב')),
                 ('vehicle_type', models.CharField(blank=True, help_text='אם ריק — יילקח סוג הרכב של האימון.', max_length=160, verbose_name='סוג רכב')),
                 ('include_exam_score', models.BooleanField(default=False, help_text='שורת ציון בלי פירוט מילולי, כמו בפורמט של הרכבת.', verbose_name='כלול שורת «מבחן עיוני מסכם»')),
                 ('status', models.CharField(choices=[('draft', 'בבנייה'), ('sent', 'נשלח למדריכים'), ('closed', 'סגור')], default='draft', max_length=20, verbose_name='סטטוס')),

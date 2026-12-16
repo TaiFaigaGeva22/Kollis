@@ -150,7 +150,7 @@ class ProjectCompletenessTests(TestCase):
     """תשובה 3.3 — רק שם ולקוח חובה; השאר מסומן כחסר ולא חוסם."""
 
     def test_project_is_created_with_only_name_and_client(self):
-        client = Client.objects.create(name="רכבת ישראל")
+        client = Client.objects.create(name="ארגון לדוגמה")
         project = Project.objects.create(name="הכשרת נהגים", client=client)
 
         self.assertIsNotNone(project.pk)
@@ -163,7 +163,7 @@ class ProjectCompletenessTests(TestCase):
 
         from apps.training.models import TrainingType
 
-        client = Client.objects.create(name="רכבת ישראל")
+        client = Client.objects.create(name="ארגון לדוגמה")
         project = Project.objects.create(
             name="הכשרת נהגים",
             client=client,
@@ -180,7 +180,7 @@ class ProjectCompletenessTests(TestCase):
         """התאריך מוזן באימון בלבד; הפרויקט משתרע מהראשון עד האחרון."""
         from datetime import date
 
-        client = Client.objects.create(name="רכבת ישראל")
+        client = Client.objects.create(name="ארגון לדוגמה")
         project = Project.objects.create(name="הכשרת נהגים", client=client)
         Training.objects.create(
             project=project, name="מחזור א",
@@ -482,7 +482,7 @@ class VisibilityTests(TestCase):
         self.staff = User.objects.create_superuser(
             username="owner", password="a-long-test-password"
         )
-        Client.objects.create(name="רכבת ישראל")
+        Client.objects.create(name="ארגון לדוגמה")
 
     def test_robots_txt_blocks_every_crawler(self):
         page = self.client.get("/robots.txt")
@@ -505,7 +505,7 @@ class VisibilityTests(TestCase):
         self.assertEqual(page.status_code, 200)
         body = page.content.decode()
         # מסך ההתחברות, ולא שום נתון מהמערכת
-        self.assertNotIn("רכבת ישראל", body)
+        self.assertNotIn("ארגון לדוגמה", body)
         self.assertIn("csrfmiddlewaretoken", body)
 
     def test_anonymous_visitor_cannot_list_any_records(self):
@@ -519,7 +519,7 @@ class VisibilityTests(TestCase):
             with self.subTest(url=url):
                 page = self.client.get(url)
                 self.assertIn(page.status_code, (301, 302))
-                self.assertNotIn("רכבת ישראל", page.content.decode())
+                self.assertNotIn("ארגון לדוגמה", page.content.decode())
 
     def test_there_is_no_self_service_signup(self):
         """אין מסלול שבו אדם מבחוץ יוצר לעצמו חשבון."""

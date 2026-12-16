@@ -20,7 +20,7 @@ class Migration(migrations.Migration):
                 ('id', models.BigAutoField(auto_created=True, primary_key=True, serialize=False, verbose_name='ID')),
                 ('created_at', models.DateTimeField(auto_now_add=True, verbose_name='נוצר בתאריך')),
                 ('updated_at', models.DateTimeField(auto_now=True, verbose_name='עודכן בתאריך')),
-                ('name', models.CharField(help_text='לשימוש פנימי בלבד. לדוגמה: «תעודה — רכבת ישראל».', max_length=120, verbose_name='שם התבנית')),
+                ('name', models.CharField(help_text='לשימוש פנימי בלבד. לדוגמה: «תעודה — ארגון לדוגמה».', max_length=120, verbose_name='שם התבנית')),
                 ('is_default', models.BooleanField(default=False, help_text='התבנית שתשמש לאימון שלא הוגדרה לו תבנית משלו.', verbose_name='תבנית ברירת מחדל')),
                 ('intro_line', models.CharField(default='וזאת לתעודה כי –', max_length=120, verbose_name='שורה מעל השם')),
                 ('body_template', models.CharField(default='ביצע בהצלחה {course}', help_text='אפשר לשלב: {course} שם הקורס · {client} הלקוח · {date} תאריך · {trainee} שם החניך', max_length=250, verbose_name='משפט מתחת לשם')),

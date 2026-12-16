@@ -48,7 +48,7 @@ class FeedbackFlowTests(TestCase):
             for n in range(1, 4)
         ]
 
-        client = Client.objects.create(name="רשות העתיקות")
+        client = Client.objects.create(name="רשות לדוגמה")
         project = Project.objects.create(
             name="הדרכת נהיגה", client=client, training_type=self.ttype,
         )
@@ -61,8 +61,8 @@ class FeedbackFlowTests(TestCase):
         self.training.vehicles.add(Vehicle.objects.create(name="טויוטה היילקס"))
 
         self.trainees = []
-        for index, name in enumerate(["שמואל פלהיימר", "חיים כהן", "תומר קדמי"], start=1):
-            trainee = Trainee.objects.create(full_name=name, organization="רשות העתיקות")
+        for index, name in enumerate(["ישראל ישראלי", "משה לוי", "דוד מזרחי"], start=1):
+            trainee = Trainee.objects.create(full_name=name, organization="רשות לדוגמה")
             Enrollment.objects.create(training=self.training, trainee=trainee, serial=index)
             self.trainees.append(trainee)
 
@@ -104,7 +104,7 @@ class FeedbackFlowTests(TestCase):
         response = self.client.get(f"/f/{self.token}/")
         self.assertEqual(response.status_code, 200)
         body = response.content.decode()
-        self.assertIn("רשות העתיקות", body)
+        self.assertIn("רשות לדוגמה", body)
         for trainee in self.trainees:
             self.assertIn(trainee.full_name, body)
 
@@ -335,7 +335,7 @@ class InstructorAddsTraineesTests(FeedbackFlowTests):
         before = self.training.enrollments.count()
 
         result = self.client.post(f"/f/{self.token}/new/", {
-            "full_name": "דני לוי", "organization": "רשות העתיקות",
+            "full_name": "דני לוי", "organization": "רשות לדוגמה",
         })
 
         self.assertEqual(self.training.enrollments.count(), before + 1)
@@ -351,11 +351,11 @@ class InstructorAddsTraineesTests(FeedbackFlowTests):
         אחרת ההיסטוריה שלו (דרישה 4.4) נשברת לשתי רשומות נפרדות.
         """
         existing = Trainee.objects.create(
-            full_name="חוזר שוב", organization="רכבת ישראל"
+            full_name="חוזר שוב", organization="ארגון לדוגמה"
         )
 
         self.client.post(f"/f/{self.token}/new/", {
-            "full_name": "חוזר שוב", "organization": "רכבת ישראל",
+            "full_name": "חוזר שוב", "organization": "ארגון לדוגמה",
         })
 
         self.assertEqual(Trainee.objects.filter(full_name="חוזר שוב").count(), 1)
@@ -436,7 +436,7 @@ class TraineeCountSlotsTests(TestCase):
     """
 
     def setUp(self):
-        client = Client.objects.create(name="רכבת ישראל")
+        client = Client.objects.create(name="ארגון לדוגמה")
         project = Project.objects.create(name="נהיגה מתקדמת", client=client)
         self.training = Training.objects.create(
             project=project, name="מחזור ספטמבר", expected_trainees=4,
@@ -525,7 +525,7 @@ class OneClickFeedbackTests(TestCase):
         self.drone_criterion = Criterion.objects.create(title="ניווט רחפן", order=3)
         self.drone_criterion.training_types.add(self.drones)
 
-        customer = Client.objects.create(name="רכבת ישראל")
+        customer = Client.objects.create(name="ארגון לדוגמה")
         project = Project.objects.create(
             name="הכשרת נהגים", client=customer, training_type=self.driving,
         )
@@ -565,7 +565,7 @@ class OneClickFeedbackTests(TestCase):
         form = FeedbackForm.objects.get(training=self.training)
 
         self.assertEqual(form.display_title, "רענון קיץ")
-        self.assertEqual(form.subtitle, "רכבת ישראל · משוב נהג")
+        self.assertEqual(form.subtitle, "ארגון לדוגמה · משוב נהג")
         self.assertEqual(form.slots_expected, 4)
 
 
@@ -573,7 +573,7 @@ class InheritedDetailsTests(TestCase):
     """פרטים נשלפים מהאימון ולא מוזנים שוב בתבנית המשוב."""
 
     def setUp(self):
-        customer = Client.objects.create(name="רכבת ישראל")
+        customer = Client.objects.create(name="ארגון לדוגמה")
         project = Project.objects.create(name="הכשרת נהגים", client=customer)
         self.training = Training.objects.create(
             project=project, name="רענון קיץ", expected_trainees=6,
@@ -584,8 +584,8 @@ class InheritedDetailsTests(TestCase):
         self.assertEqual(self.form.display_title, "רענון קיץ")
 
     def test_the_client_appears_once_and_only_on_the_second_line(self):
-        self.assertNotIn("רכבת ישראל", self.form.display_title)
-        self.assertIn("רכבת ישראל", self.form.subtitle)
+        self.assertNotIn("ארגון לדוגמה", self.form.display_title)
+        self.assertIn("ארגון לדוגמה", self.form.subtitle)
 
     def test_a_custom_title_still_wins(self):
         self.form.title = "נוסח מיוחד"
@@ -617,7 +617,7 @@ class SummaryAggregationTests(TestCase):
     """תשובה 5.9 — הממוצע הקבוצתי לכל קריטריון, שהוורד הקיים לא נותן."""
 
     def setUp(self):
-        client = Client.objects.create(name="רכבת ישראל")
+        client = Client.objects.create(name="ארגון לדוגמה")
         project = Project.objects.create(name="נהיגה מתקדמת", client=client)
         self.training = Training.objects.create(project=project, name="מחזור 3")
 
@@ -915,7 +915,7 @@ class CriterionTextInTheFormScreenTests(TestCase):
             title="נהיגה בכביש מפותל",
             description="סדר פעולות נכון בסיבוב, קו נכון בסיבוב, עבודת הגה, בטיחות",
         )
-        customer = Client.objects.create(name="רכבת ישראל")
+        customer = Client.objects.create(name="ארגון לדוגמה")
         project = Project.objects.create(name="נהיגה מתקדמת", client=customer)
         training = Training.objects.create(project=project, name="רענון קיץ")
         self.form = FeedbackForm.objects.create(training=training)
@@ -988,7 +988,7 @@ class TwoInstructorsOneTrainingTests(TestCase):
     """
 
     def setUp(self):
-        customer = Client.objects.create(name="רכבת ישראל")
+        customer = Client.objects.create(name="ארגון לדוגמה")
         project = Project.objects.create(name="נהיגה מתקדמת", client=customer)
         self.training = Training.objects.create(
             project=project, name="רענון קיץ", expected_trainees=5
@@ -999,7 +999,7 @@ class TwoInstructorsOneTrainingTests(TestCase):
 
         self.alon = FeedbackAssignment.objects.create(
             form=self.form,
-            instructor=Instructor.objects.create(full_name="אלון ליפשיץ"),
+            instructor=Instructor.objects.create(full_name="מדריך לדוגמה"),
             slots=2,
         )
         self.idan = FeedbackAssignment.objects.create(
@@ -1095,7 +1095,7 @@ class NewRoundFromTemplateTests(TestCase):
         )
         self.client.force_login(self.staff)
 
-        customer = Client.objects.create(name="רכבת ישראל")
+        customer = Client.objects.create(name="ארגון לדוגמה")
         project = Project.objects.create(name="נהיגה מתקדמת", client=customer)
         self.training = Training.objects.create(
             project=project, name="רענון קיץ",
@@ -1142,7 +1142,7 @@ class SubmitNotificationTests(TestCase):
     """התראה במייל כשמדריך מגיש."""
 
     def setUp(self):
-        customer = Client.objects.create(name="רכבת ישראל")
+        customer = Client.objects.create(name="ארגון לדוגמה")
         project = Project.objects.create(name="נהיגה מתקדמת", client=customer)
         self.training = Training.objects.create(
             project=project, name="רענון קיץ", expected_trainees=1
@@ -1155,7 +1155,7 @@ class SubmitNotificationTests(TestCase):
             instructor=Instructor.objects.create(full_name="עידן ווסקו"),
             slots=1,
         )
-        trainee = Trainee.objects.create(full_name="שמואל פלהיימר")
+        trainee = Trainee.objects.create(full_name="ישראל ישראלי")
         enrollment = Enrollment.objects.create(
             training=self.training, trainee=trainee, serial=1
         )
@@ -1192,7 +1192,7 @@ class SubmitNotificationTests(TestCase):
         note = mail.outbox[0]
         self.assertIn("עידן ווסקו", note.subject)
         self.assertIn("רענון קיץ", note.subject)
-        self.assertIn("רכבת ישראל", note.body)
+        self.assertIn("ארגון לדוגמה", note.body)
         self.assertIn("/admin/feedback/feedbackresponse/", note.body)
 
     def test_no_address_means_no_mail(self):
@@ -1230,7 +1230,7 @@ class OpenEndedFillingTests(TestCase):
     """
 
     def setUp(self):
-        customer = Client.objects.create(name="רכבת ישראל")
+        customer = Client.objects.create(name="ארגון לדוגמה")
         project = Project.objects.create(name="נהיגה מתקדמת", client=customer)
         self.training = Training.objects.create(
             project=project, name="רענון קיץ", expected_trainees=5
@@ -1241,7 +1241,7 @@ class OpenEndedFillingTests(TestCase):
         )
         self.alon = FeedbackAssignment.objects.create(
             form=self.form,
-            instructor=Instructor.objects.create(full_name="אלון ליפשיץ"),
+            instructor=Instructor.objects.create(full_name="מדריך לדוגמה"),
         )
         self.idan = FeedbackAssignment.objects.create(
             form=self.form,
@@ -1342,7 +1342,7 @@ class EditTraineeNameFromResponseTests(TestCase):
         )
         self.client.force_login(self.staff)
 
-        customer = Client.objects.create(name="רכבת ישראל")
+        customer = Client.objects.create(name="ארגון לדוגמה")
         project = Project.objects.create(name="נהיגה מתקדמת", client=customer)
         self.training = Training.objects.create(
             project=project, name="רענון קיץ", expected_trainees=1
@@ -1355,7 +1355,7 @@ class EditTraineeNameFromResponseTests(TestCase):
             form=self.form,
             instructor=Instructor.objects.create(full_name="עידן ווסקו"),
         )
-        self.trainee = Trainee.objects.create(full_name="יצחק בסדיק")
+        self.trainee = Trainee.objects.create(full_name="חניך לדוגמה")
         self.enrollment = Enrollment.objects.create(
             training=self.training, trainee=self.trainee, serial=1
         )
@@ -1387,30 +1387,30 @@ class EditTraineeNameFromResponseTests(TestCase):
         ).content.decode()
 
         self.assertIn("trainee_name", body)
-        self.assertIn("יצחק בסדיק", body)
+        self.assertIn("חניך לדוגמה", body)
 
     def test_the_name_can_be_fixed_after_approval(self):
         """זה המקרה בפועל: הטעות מתגלה אחרי ההגשה."""
-        self._save("יצחק בסדיך")
+        self._save("חניך לדוגמה")
 
         self.trainee.refresh_from_db()
-        self.assertEqual(self.trainee.full_name, "יצחק בסדיך")
+        self.assertEqual(self.trainee.full_name, "חניך לדוגמה")
 
     def test_the_fix_is_written_to_the_audit_log(self):
         from apps.core.models import AuditLog
 
         before = AuditLog.objects.count()
 
-        self._save("יצחק בסדיך")
+        self._save("חניך לדוגמה")
 
         self.assertEqual(AuditLog.objects.count(), before + 1)
-        self.assertIn("יצחק בסדיך", AuditLog.objects.latest("at").note)
+        self.assertIn("חניך לדוגמה", AuditLog.objects.latest("at").note)
 
     def test_the_history_of_the_trainee_is_kept(self):
         """תיקון שם אינו יוצר חניך חדש — ההיסטוריה שלו נשמרת."""
         before = Trainee.objects.count()
 
-        self._save("יצחק בסדיך")
+        self._save("חניך לדוגמה")
 
         self.assertEqual(Trainee.objects.count(), before)
         self.assertEqual(self.trainee.enrollments.count(), 1)
@@ -1420,6 +1420,6 @@ class EditTraineeNameFromResponseTests(TestCase):
 
         before = AuditLog.objects.count()
 
-        self._save("יצחק בסדיק")
+        self._save("חניך לדוגמה")
 
         self.assertEqual(AuditLog.objects.count(), before)

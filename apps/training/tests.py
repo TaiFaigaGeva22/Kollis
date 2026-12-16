@@ -29,7 +29,7 @@ class CourseCatalogueTests(TestCase):
     """
 
     def setUp(self):
-        self.customer = Client.objects.create(name="רכבת ישראל")
+        self.customer = Client.objects.create(name="ארגון לדוגמה")
         self.project = Project.objects.create(name="נהיגה מתקדמת", client=self.customer)
         self.course = Course.objects.create(name="רענון קיץ")
 
@@ -93,7 +93,7 @@ class SeparateRoundsTests(TestCase):
         )
         self.client.force_login(self.staff)
 
-        self.customer = Client.objects.create(name="רכבת ישראל")
+        self.customer = Client.objects.create(name="ארגון לדוגמה")
         self.project = Project.objects.create(name="נהיגה מתקדמת", client=self.customer)
         self.course = Course.objects.create(name="רענון קיץ")
         self.criterion = Criterion.objects.create(title="נהיגת שטח")
@@ -166,7 +166,7 @@ class NewRoundActionTests(TestCase):
         )
         self.client.force_login(self.staff)
 
-        customer = Client.objects.create(name="רכבת ישראל")
+        customer = Client.objects.create(name="ארגון לדוגמה")
         self.project = Project.objects.create(name="נהיגה מתקדמת", client=customer)
         self.course = Course.objects.create(name="רענון קיץ")
         self.source = Training.objects.create(
@@ -219,7 +219,7 @@ class ReusedOccurrenceGuardTests(TestCase):
         )
         self.client.force_login(self.staff)
 
-        customer = Client.objects.create(name="רכבת ישראל")
+        customer = Client.objects.create(name="ארגון לדוגמה")
         project = Project.objects.create(name="נהיגה מתקדמת", client=customer)
         course = Course.objects.create(name="רענון קיץ")
         self.training = Training.objects.create(
@@ -285,7 +285,7 @@ class DuplicateTemplateTests(TestCase):
         )
         self.client.force_login(self.staff)
 
-        customer = Client.objects.create(name="רכבת ישראל")
+        customer = Client.objects.create(name="ארגון לדוגמה")
         self.project = Project.objects.create(name="נהיגה מתקדמת", client=customer)
         self.course = Course.objects.create(name="רענון קיץ")
         self.instructor = Instructor.objects.create(full_name="עידן ווסקו")

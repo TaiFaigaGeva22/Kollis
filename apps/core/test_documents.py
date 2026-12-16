@@ -56,7 +56,7 @@ class DocumentFixture(TestCase):
             order=2,
         )
 
-        client_obj = Client.objects.create(name="רשות העתיקות")
+        client_obj = Client.objects.create(name="רשות לדוגמה")
         project = Project.objects.create(name="הדרכת נהיגה", client=client_obj)
         self.training = Training.objects.create(
             project=project,
@@ -82,7 +82,7 @@ class DocumentFixture(TestCase):
         )
 
         self.trainee = Trainee.objects.create(
-            full_name="שמואל פלהיימר", organization="רשות העתיקות"
+            full_name="ישראל ישראלי", organization="רשות לדוגמה"
         )
         self.enrollment = Enrollment.objects.create(
             training=self.training, trainee=self.trainee, serial=1, exam_score=90
@@ -142,9 +142,9 @@ class FeedbackDocumentTests(DocumentFixture):
 
         # כותרת ולקוח
         self.assertIn("מחזור אוגוסט", body)
-        self.assertIn("רשות העתיקות · משוב נהג", body)
+        self.assertIn("רשות לדוגמה · משוב נהג", body)
         # פרטי אימון
-        self.assertIn("שמואל פלהיימר", body)
+        self.assertIn("ישראל ישראלי", body)
         self.assertIn("ישראל ישראלי", body)
         self.assertIn("טויוטה היילקס ממוגן - פלסן רא״ם", body)
         self.assertIn("25-26.8.2026", body)
@@ -184,7 +184,7 @@ class FeedbackDocumentTests(DocumentFixture):
 
         body = page.content.decode()
         header_block = body.split('class="doc-head"')[1].split("<h2>")[0]
-        self.assertEqual(header_block.count("רשות העתיקות"), 1)
+        self.assertEqual(header_block.count("רשות לדוגמה"), 1)
 
     def test_every_vehicle_of_the_training_is_listed(self):
         self.training.vehicles.add(Vehicle.objects.create(name="פורד רנג׳ר"))
@@ -256,8 +256,8 @@ class SummaryDocumentTests(DocumentFixture):
         body = page.content.decode()
 
         self.assertIn("סיכום הדרכת נהיגה רכב ממוגן", body)
-        self.assertIn("רשות העתיקות", body)
-        self.assertIn("שמואל פלהיימר", body)
+        self.assertIn("רשות לדוגמה", body)
+        self.assertIn("ישראל ישראלי", body)
         # סילבוס לפי ימים
         self.assertIn("שיעור עיוני", body)
         self.assertIn("תרגול נהיגת שטח", body)
@@ -652,7 +652,7 @@ class FilenameTests(TestCase):
 
     def test_hebrew_names_survive(self):
         self.assertEqual(
-            safe_filename("משוב", "שמואל פלהיימר"), "משוב - שמואל פלהיימר"
+            safe_filename("משוב", "ישראל ישראלי"), "משוב - ישראל ישראלי"
         )
 
     def test_path_characters_are_stripped(self):
@@ -679,7 +679,7 @@ class BulkFeedbackDownloadTests(DocumentFixture):
     def setUp(self):
         super().setUp()
         self.extra = []
-        for name in ["חיים כהן", "תומר קדמי"]:
+        for name in ["משה לוי", "דוד מזרחי"]:
             trainee = Trainee.objects.create(full_name=name)
             enrollment = Enrollment.objects.create(
                 training=self.training, trainee=trainee, serial=len(self.extra) + 2
@@ -739,14 +739,14 @@ class BulkFeedbackDownloadTests(DocumentFixture):
         bundle = self._bundle(self._download([self.response] + self.extra))
 
         names = " | ".join(bundle.namelist())
-        self.assertIn("שמואל פלהיימר", names)
-        self.assertIn("חיים כהן", names)
-        self.assertIn("תומר קדמי", names)
+        self.assertIn("ישראל ישראלי", names)
+        self.assertIn("משה לוי", names)
+        self.assertIn("דוד מזרחי", names)
 
     def test_two_trainees_with_the_same_name_do_not_overwrite_each_other(self):
         self._skip_without_engine()
 
-        twin = Trainee.objects.create(full_name="שמואל פלהיימר")
+        twin = Trainee.objects.create(full_name="ישראל ישראלי")
         enrollment = Enrollment.objects.create(
             training=self.training, trainee=twin, serial=9
         )
