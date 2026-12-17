@@ -367,6 +367,19 @@ class ExamAttempt(TimeStampedModel):
         base = getattr(settings, "SITE_BASE_URL", "").rstrip("/")
         return f"{base}/e/{self.link.token}/t/{self.token}/"
 
+    @property
+    def right_count(self) -> int:
+        return self.answers.filter(chosen__is_correct=True).count()
+
+    @property
+    def total_count(self) -> int:
+        return self.link.exam.items.count()
+
+    @property
+    def score_display(self) -> str:
+        """«5 מתוך 12» - מספר תשובות נכונות, ולא רק אחוז."""
+        return f"{self.right_count} מתוך {self.total_count}"
+
     def grade(self) -> int:
         """מחשב את הציון באחוזים ושומר אותו."""
         total = self.link.exam.items.count()

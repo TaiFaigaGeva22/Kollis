@@ -362,10 +362,10 @@ class InstructorAddsTraineesTests(FeedbackFlowTests):
         self.assertTrue(existing.enrollments.filter(training=self.training).exists())
 
     def test_matching_ignores_case_and_extra_spaces(self):
-        Trainee.objects.create(full_name="דנה כהן", organization="תע״ש")
+        Trainee.objects.create(full_name="דנה כהן", organization="ארגון לדוגמה")
 
         self.client.post(f"/f/{self.token}/new/", {
-            "full_name": "  דנה   כהן  ", "organization": "תע״ש",
+            "full_name": "  דנה   כהן  ", "organization": "ארגון לדוגמה",
         })
 
         self.assertEqual(Trainee.objects.filter(full_name="דנה כהן").count(), 1)
@@ -1004,7 +1004,7 @@ class TwoInstructorsOneTrainingTests(TestCase):
         )
         self.idan = FeedbackAssignment.objects.create(
             form=self.form,
-            instructor=Instructor.objects.create(full_name="עידן ווסקו"),
+            instructor=Instructor.objects.create(full_name="רון לוי"),
             slots=3,
         )
 
@@ -1152,7 +1152,7 @@ class SubmitNotificationTests(TestCase):
         item = self.form.add_criterion(criterion, order=1)
         self.assignment = FeedbackAssignment.objects.create(
             form=self.form,
-            instructor=Instructor.objects.create(full_name="עידן ווסקו"),
+            instructor=Instructor.objects.create(full_name="רון לוי"),
             slots=1,
         )
         trainee = Trainee.objects.create(full_name="ישראל ישראלי")
@@ -1176,21 +1176,21 @@ class SubmitNotificationTests(TestCase):
         from django.core import mail
         from django.test import override_settings
 
-        with override_settings(FEEDBACK_NOTIFY_EMAILS=["ziv@kollis.co.il"]):
+        with override_settings(FEEDBACK_NOTIFY_EMAILS=["manager@example.co.il"]):
             self.client.post(f"/f/{self.assignment.token}/submit/")
 
         self.assertEqual(len(mail.outbox), 1)
-        self.assertEqual(mail.outbox[0].to, ["ziv@kollis.co.il"])
+        self.assertEqual(mail.outbox[0].to, ["manager@example.co.il"])
 
     def test_the_message_says_who_what_and_where(self):
         from django.core import mail
         from django.test import override_settings
 
-        with override_settings(FEEDBACK_NOTIFY_EMAILS=["ziv@kollis.co.il"]):
+        with override_settings(FEEDBACK_NOTIFY_EMAILS=["manager@example.co.il"]):
             self.client.post(f"/f/{self.assignment.token}/submit/")
 
         note = mail.outbox[0]
-        self.assertIn("עידן ווסקו", note.subject)
+        self.assertIn("רון לוי", note.subject)
         self.assertIn("רענון קיץ", note.subject)
         self.assertIn("ארגון לדוגמה", note.body)
         self.assertIn("/admin/feedback/feedbackresponse/", note.body)
@@ -1210,7 +1210,7 @@ class SubmitNotificationTests(TestCase):
 
         from django.test import override_settings
 
-        with override_settings(FEEDBACK_NOTIFY_EMAILS=["ziv@kollis.co.il"]):
+        with override_settings(FEEDBACK_NOTIFY_EMAILS=["manager@example.co.il"]):
             with mock.patch("apps.feedback.notifications.send_mail",
                             side_effect=OSError("שרת הדואר לא זמין")):
                 page = self.client.post(f"/f/{self.assignment.token}/submit/")
@@ -1245,7 +1245,7 @@ class OpenEndedFillingTests(TestCase):
         )
         self.idan = FeedbackAssignment.objects.create(
             form=self.form,
-            instructor=Instructor.objects.create(full_name="עידן ווסקו"),
+            instructor=Instructor.objects.create(full_name="רון לוי"),
         )
 
     def _fill(self, assignment, name, serial):
@@ -1353,7 +1353,7 @@ class EditTraineeNameFromResponseTests(TestCase):
         )
         self.assignment = FeedbackAssignment.objects.create(
             form=self.form,
-            instructor=Instructor.objects.create(full_name="עידן ווסקו"),
+            instructor=Instructor.objects.create(full_name="רון לוי"),
         )
         self.trainee = Trainee.objects.create(full_name="חניך לדוגמה")
         self.enrollment = Enrollment.objects.create(

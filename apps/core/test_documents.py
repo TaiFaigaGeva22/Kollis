@@ -360,6 +360,19 @@ class LetterheadTests(DocumentFixture):
     הפרטים נשמרים במסד ולא בקוד, כדי שאפשר יהיה לשנות טלפון מהמערכת.
     """
 
+    def setUp(self):
+        super().setUp()
+        # פרטי הקשר אינם ברירת מחדל בקוד - הם מוזנים מתוך המערכת,
+        # ולכן הבדיקה מזינה אותם בעצמה.
+        from .models import CompanyProfile
+
+        profile = CompanyProfile.get()
+        profile.contact_name = "Contact Name"
+        profile.phone = "+972-50-000-0000"
+        profile.email = "office@example.co.il"
+        profile.website = "www.example.co.il"
+        profile.save()
+
     def _feedback_body(self):
         return self.client.get(
             f"/docs/feedback/{self.response.pk}/"
@@ -368,10 +381,10 @@ class LetterheadTests(DocumentFixture):
     def test_contact_details_appear_at_the_foot_of_the_document(self):
         body = self._feedback_body()
 
-        self.assertIn("Idan Vosco", body)
-        self.assertIn("+972-52-596-4055", body)
-        self.assertIn("office@kollis.co.il", body)
-        self.assertIn("www.kollis.co.il", body)
+        self.assertIn("Contact Name", body)
+        self.assertIn("+972-50-000-0000", body)
+        self.assertIn("office@example.co.il", body)
+        self.assertIn("www.example.co.il", body)
 
     def test_the_logo_appears_at_the_head(self):
         body = self._feedback_body()
@@ -383,22 +396,22 @@ class LetterheadTests(DocumentFixture):
             f"/docs/summary/{self.summary.pk}/"
         ).content.decode()
 
-        self.assertIn("office@kollis.co.il", body)
+        self.assertIn("office@example.co.il", body)
         self.assertIn("brand/kollis-logo.svg", body)
 
     def test_editing_the_details_changes_every_document(self):
         from .models import CompanyProfile
 
         profile = CompanyProfile.get()
-        profile.phone = "+972-50-000-0000"
+        profile.phone = "+972-50-111-2222"
         profile.contact_name = "שם אחר"
         profile.save()
 
         body = self._feedback_body()
 
-        self.assertIn("+972-50-000-0000", body)
+        self.assertIn("+972-50-111-2222", body)
         self.assertIn("שם אחר", body)
-        self.assertNotIn("+972-52-596-4055", body)
+        self.assertNotIn("+972-50-000-0000", body)
 
     def test_an_empty_field_is_left_out_rather_than_printed_blank(self):
         from .models import CompanyProfile
@@ -409,8 +422,8 @@ class LetterheadTests(DocumentFixture):
 
         body = self._feedback_body()
 
-        self.assertNotIn("www.kollis.co.il", body)
-        self.assertIn("office@kollis.co.il", body)
+        self.assertNotIn("www.example.co.il", body)
+        self.assertIn("office@example.co.il", body)
 
     def test_the_watermark_is_shown_by_default(self):
         # השם מופיע גם בגיליון העיצוב, ולכן נבדקת התגית עצמה
@@ -569,6 +582,14 @@ class MultiPageLetterheadTests(DocumentFixture):
 
     def setUp(self):
         super().setUp()
+        from .models import CompanyProfile
+
+        profile = CompanyProfile.get()
+        profile.contact_name = "Contact Name"
+        profile.phone = "+972-50-000-0000"
+        profile.email = "office@example.co.il"
+        profile.save()
+
         # מספיק תוכן כדי לחצות עמודים
         long_comment = "פירוט מילולי ארוך במיוחד. " * 25
         for number in range(3, 16):
@@ -605,8 +626,8 @@ class MultiPageLetterheadTests(DocumentFixture):
 
         for number, text in enumerate(pages, start=1):
             with self.subTest(page=number):
-                self.assertIn("office@kollis.co.il", text)
-                self.assertIn("Idan Vosco", text)
+                self.assertIn("office@example.co.il", text)
+                self.assertIn("Contact Name", text)
 
     def test_both_kinds_of_notes_stay_on_the_same_page(self):
         """
@@ -641,8 +662,8 @@ class MultiPageLetterheadTests(DocumentFixture):
         pages = self._pdf_pages(f"/docs/feedback/{self.response.pk}/pdf/")
 
         for number, text in enumerate(pages, start=1):
-            stripped = text.replace("office@kollis.co.il", "").replace("Idan Vosco", "")
-            stripped = stripped.replace("www.kollis.co.il", "")
+            stripped = text.replace("office@example.co.il", "").replace("Contact Name", "")
+            stripped = stripped.replace("www.example.co.il", "")
             with self.subTest(page=number):
                 self.assertGreater(len(stripped.strip()), 40)
 

@@ -168,7 +168,7 @@ class ProjectCompletenessTests(TestCase):
             name="הכשרת נהגים",
             client=client,
             training_type=TrainingType.objects.create(name="נהיגת כביש"),
-            location="מכללת תע״ש",
+            location="מכללת לדוגמה",
         )
         Training.objects.create(
             project=project, name="מחזור א", start_date=date(2026, 9, 1)
@@ -207,12 +207,12 @@ class ProjectCompletenessTests(TestCase):
         client = Client.objects.create(name="לקוח")
         ttype = TrainingType.objects.create(name="נהיגת שטח")
         project = Project.objects.create(
-            name="פרויקט", client=client, training_type=ttype, location="מכללת תע״ש",
+            name="פרויקט", client=client, training_type=ttype, location="מכללת לדוגמה",
         )
         training = Training.objects.create(project=project, name="מחזור א")
 
         self.assertEqual(training.training_type, ttype)
-        self.assertEqual(training.location, "מכללת תע״ש")
+        self.assertEqual(training.location, "מכללת לדוגמה")
 
 
 class BootstrapAdminTests(TestCase):

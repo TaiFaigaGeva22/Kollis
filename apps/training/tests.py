@@ -97,7 +97,7 @@ class SeparateRoundsTests(TestCase):
         self.project = Project.objects.create(name="נהיגה מתקדמת", client=self.customer)
         self.course = Course.objects.create(name="רענון קיץ")
         self.criterion = Criterion.objects.create(title="נהיגת שטח")
-        self.instructor = Instructor.objects.create(full_name="עידן ווסקו")
+        self.instructor = Instructor.objects.create(full_name="רון לוי")
 
         self.monday = self._round_with_feedback(date(2026, 9, 7), ["חניך של יום ראשון"])
 
@@ -288,7 +288,7 @@ class DuplicateTemplateTests(TestCase):
         customer = Client.objects.create(name="ארגון לדוגמה")
         self.project = Project.objects.create(name="נהיגה מתקדמת", client=customer)
         self.course = Course.objects.create(name="רענון קיץ")
-        self.instructor = Instructor.objects.create(full_name="עידן ווסקו")
+        self.instructor = Instructor.objects.create(full_name="רון לוי")
 
         self.monday = Training.objects.create(
             project=self.project, course=self.course,

@@ -295,3 +295,123 @@ class QuestionBankTests(TestCase):
 
         with self.assertRaises(ValidationError):
             self.question.full_clean()
+
+
+class NoAnswerLeakTests(ExamFixture):
+    """
+    התשובות הנכונות אינן מגיעות לדפדפן של הנבחן לפני ההגשה.
+
+    זו לא הסתרה ויזואלית: הנתון עצמו אינו נשלח. מי שיפתח את מקור
+    העמוד, יסתכל בכלי הפיתוח או יקרא את התעבורה - לא ימצא שם רמז
+    לאיזו תשובה נכונה.
+    """
+
+    def setUp(self):
+        super().setUp()
+        self._start("חניך")
+        self.attempt = ExamAttempt.objects.get()
+        self.body = self.client.get(
+            f"/e/{self.link.token}/t/{self.attempt.token}/fill/"
+        ).content.decode()
+
+    def test_the_word_correct_is_nowhere_on_the_page(self):
+        for word in ("is_correct", "correct", "נכונה", "התשובה הנכונה"):
+            with self.subTest(word=word):
+                self.assertNotIn(word, self.body)
+
+    def test_every_option_looks_the_same_in_the_markup(self):
+        """אם הנכונה הייתה מסומנת אחרת, אפשר היה לזהות אותה מהמבנה."""
+        import re
+
+        for answer in self.attempt.answers.all():
+            rows = re.findall(
+                rf'<label class="opt"[^>]*>.*?name="q{answer.item_id}".*?</label>',
+                self.body, re.DOTALL,
+            )
+            classes = {re.search(r'class="([^"]*)"', row).group(1) for row in rows}
+            with self.subTest(question=answer.item_id):
+                self.assertEqual(len(classes), 1)
+
+    def test_the_results_page_is_closed_before_submitting(self):
+        page = self.client.get(f"/e/{self.link.token}/t/{self.attempt.token}/")
+
+        self.assertEqual(page.status_code, 302)      # מוחזר למבחן עצמו
+
+    def test_after_submitting_the_answers_do_appear(self):
+        # תשובה אחת נכונה בלבד, כדי שתהיה שאלה שבה הנכונה לא נבחרה
+        data = self._answers_for(self.attempt, 1)
+        data["action"] = "submit"
+        self.client.post(
+            f"/e/{self.link.token}/t/{self.attempt.token}/fill/", data
+        )
+
+        body = self.client.get(
+            f"/e/{self.link.token}/t/{self.attempt.token}/"
+        ).content.decode()
+
+        self.assertIn("התשובה הנכונה", body)
+
+
+class SeededBankTests(TestCase):
+    """
+    מאגר השאלות ההתחלתי, ומפתח התשובות שנמסר על ידי החברה.
+
+    הבדיקה מקבעת את המפתח: שינוי שיסיט תשובה נכונה ייתפס כאן ולא
+    אחרי שחניך ייבחן.
+    """
+
+    ANSWER_KEY = {
+        "איזה סוגי הנעות": "ג",
+        "מערכת ABS": "ב",
+        "סדר הפעולות הנכון": "ד",
+        "הציוד המינימלי": "ג",
+        "מתי אשלב 4X4": "ד",
+        "הנתיב הכי טוב": "ב",
+        "מערכת ESP": "ג",
+        "בצמיגי A/T": "ד",
+        "מזהה מחלף": "א",
+        "במצב H4": "ג",
+    }
+
+    def setUp(self):
+        from io import StringIO
+
+        from django.core.management import call_command
+
+        call_command("seed_exam_questions", stdout=StringIO())
+
+    def _letter_of_correct(self, question):
+        letters = "אבגד"
+        ids = list(question.options.values_list("id", flat=True))
+        right = question.options.filter(is_correct=True).first()
+        return letters[ids.index(right.id)] if right else "?"
+
+    def test_all_ten_questions_are_loaded(self):
+        self.assertEqual(Question.objects.count(), 10)
+
+    def test_every_question_has_four_options(self):
+        for question in Question.objects.all():
+            with self.subTest(question=question.short_text):
+                self.assertEqual(question.options.count(), 4)
+
+    def test_the_answer_key_matches_what_the_company_gave(self):
+        for fragment, expected in self.ANSWER_KEY.items():
+            question = Question.objects.filter(text__contains=fragment).first()
+            with self.subTest(question=fragment):
+                self.assertIsNotNone(question, f"לא נמצאה שאלה שמכילה «{fragment}»")
+                self.assertEqual(self._letter_of_correct(question), expected)
+
+    def test_no_question_names_a_client(self):
+        """המאגר משמש כל לקוח, ולכן אסור שיוזכר בו לקוח מסוים."""
+        for question in Question.objects.all():
+            with self.subTest(question=question.short_text):
+                self.assertNotIn("רכבת", question.text)
+
+    def test_running_it_twice_changes_nothing(self):
+        from io import StringIO
+
+        from django.core.management import call_command
+
+        call_command("seed_exam_questions", stdout=StringIO())
+
+        self.assertEqual(Question.objects.count(), 10)

@@ -77,7 +77,7 @@ class Command(BaseCommand):
             client=client,
             defaults={
                 "training_type": ttype,
-                "location": "מכללת תע״ש",
+                "location": "מכללת לדוגמה",
                 "status": "in_progress",
             },
         )
