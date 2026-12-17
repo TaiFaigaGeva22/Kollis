@@ -1,0 +1,39 @@
+{% extends "base_public.html" %}
+
+{% block title %}תוצאות המבחן{% endblock %}
+{% block topsub %}{{ attempt.full_name }}{% endblock %}
+
+{% block content %}
+<div class="card">
+  <h3>המבחן הוגש</h3>
+  <dl class="meta">
+    <dt>ציון</dt><dd><strong style="font-size:20px">{{ attempt.score }}</strong></dd>
+    <dt>תשובות נכונות</dt><dd>{{ right }} מתוך {{ total }}</dd>
+    <dt>ציון עובר</dt><dd>{{ exam.pass_mark }}</dd>
+  </dl>
+  <p class="hint">
+    {% if attempt.passed %}עברת את המבחן.{% else %}הציון נמוך מציון העובר.{% endif %}
+    אפשר לשמור את הכתובת של העמוד הזה ולעבור עליו בכיתה עם המדריך.
+  </p>
+</div>
+
+{% for answer in answers %}
+  <div class="card">
+    <div class="crit-title">
+      {{ forloop.counter }}. {{ answer.item.text_snapshot }}
+    </div>
+    {% for option in answer.item.options.all %}
+      <div class="opt
+                  {% if option.is_correct %}opt-right{% endif %}
+                  {% if answer.chosen_id == option.id and not option.is_correct %}opt-wrong{% endif %}">
+        <span>{{ option.text_snapshot }}</span>
+        {% if answer.chosen_id == option.id %}
+          <em class="tagline">{% if option.is_correct %}סימנת - נכון{% else %}סימנת{% endif %}</em>
+        {% elif option.is_correct %}
+          <em class="tagline">התשובה הנכונה</em>
+        {% endif %}
+      </div>
+    {% endfor %}
+  </div>
+{% endfor %}
+{% endblock %}

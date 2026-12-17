@@ -27,6 +27,16 @@
 .kollis-draft button{border:1px solid #C9AB6B;background:var(--surface);color:var(--amber);
   border-radius:8px;padding:6px 12px;font:inherit;font-weight:600;cursor:pointer}
 .kollis-draft button.primary{background:var(--green);border-color:var(--green);color:#fff}
+/* אפשרויות תשובה במבחן */
+.opt{display:flex;align-items:flex-start;gap:10px;padding:11px 12px;border:1px solid var(--line);
+  border-radius:var(--radius);margin:8px 0;cursor:pointer;background:var(--surface)}
+.opt input{margin-top:4px;flex:none;width:20px;height:20px}
+.opt span{flex:1;line-height:1.5}
+.opt:has(input:checked){border-color:var(--green);background:var(--green-soft)}
+.opt-right{border-color:#3B6D11;background:#EAF3DE}
+.opt-wrong{border-color:var(--alert);background:var(--alert-soft)}
+.tagline{flex:none;font-size:12px;font-style:normal;font-weight:600;color:var(--ink-2);
+  white-space:nowrap;align-self:center}
 *{box-sizing:border-box}
 html{direction:rtl}
 body{

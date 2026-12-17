@@ -1,0 +1,40 @@
+{% extends "base_public.html" %}
+
+{% block title %}{{ exam.display_title }}{% endblock %}
+{% block topsub %}{{ attempt.full_name }}{% endblock %}
+
+{% block content %}
+<div class="card">
+  <h3>{{ exam.display_title }}</h3>
+  <p class="hint">לסמן תשובה אחת בכל שאלה. אפשר לשמור באמצע ולחזור.</p>
+</div>
+
+<form method="post" id="examForm">
+  {% csrf_token %}
+  {% for answer in answers %}
+    <div class="card">
+      <div class="crit-title">{{ forloop.counter }}. {{ answer.item.text_snapshot }}</div>
+      {% for option in answer.item.options.all %}
+        <label class="opt" for="o{{ option.id }}">
+          <input type="radio" id="o{{ option.id }}" name="q{{ answer.item_id }}"
+                 value="{{ option.id }}"
+                 {% if answer.chosen_id == option.id %}checked{% endif %}>
+          <span>{{ option.text_snapshot }}</span>
+        </label>
+      {% endfor %}
+    </div>
+  {% endfor %}
+</form>
+{% endblock %}
+
+{% block stickybar %}
+<div class="stickybar">
+  <div class="inner">
+    <button class="btn" type="submit" form="examForm" name="action" value="save">שמירה</button>
+    <button class="btn btn-main" style="flex:1" type="submit" form="examForm"
+            name="action" value="submit">
+      שליחת המבחן
+    </button>
+  </div>
+</div>
+{% endblock %}

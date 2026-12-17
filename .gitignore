@@ -25,3 +25,6 @@ Thumbs.db
 
 # הגדרות מקומיות של סביבת העבודה
 .claude/
+
+# מסמך יכולות זמני, לא חלק מהפרויקט
+.kollis-capabilities.html

@@ -1,0 +1,16 @@
+{% extends "base_public.html" %}
+
+{% block title %}המבחן כבר הוגש{% endblock %}
+{% block topsub %}מבחן מסכם{% endblock %}
+
+{% block content %}
+<div class="card">
+  <h3>המבחן כבר הוגש</h3>
+  <p class="hint">
+    על השם «{{ name }}» כבר הוגש מבחן באימון הזה, ואי אפשר להגיש שוב.
+  </p>
+  <p class="hint">
+    אם זו טעות בשם, או שצריך לפתוח את המבחן מחדש - לפנות למדריך.
+  </p>
+</div>
+{% endblock %}

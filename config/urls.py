@@ -18,6 +18,9 @@ urlpatterns = [
     # טופס מילוי המשוב של המדריך — קישור אישי, בלי חשבון ובלי סיסמה.
     path("f/", include("apps.feedback.urls")),
 
+    # מבחן מסכם. קישור אחד עובר בקבוצה, וכל חניך מזדהה בשמו.
+    path("e/", include("apps.exams.urls")),
+
     # מסמכים להפצה (משוב, סיכום) — למורשי המערכת בלבד.
     path("docs/", include("apps.core.urls")),
 
