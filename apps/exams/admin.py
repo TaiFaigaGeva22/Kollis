@@ -195,13 +195,16 @@ class ExamAdmin(admin.ModelAdmin):
         for attempt in obj.link.attempts.all():
             if attempt.is_submitted:
                 state = "עבר" if attempt.passed else "לא עבר"
-                rows.append((attempt.full_name, f"{attempt.score}", state))
+                rows.append((
+                    attempt.full_name, attempt.score_display,
+                    f"{attempt.score}", state,
+                ))
             else:
-                rows.append((attempt.full_name, "-", "טרם הגיש"))
+                rows.append((attempt.full_name, "-", "-", "טרם הגיש"))
 
         if not rows:
             return tag("עוד לא נבחן איש", GREY)
-        return simple_table(("שם", "ציון", "מצב"), rows)
+        return simple_table(("שם", "נכונות", "ציון", "מצב"), rows)
 
 
 # ---------------------------------------------------------------- מענים
@@ -229,16 +232,17 @@ class ExamAnswerInline(admin.TabularInline):
 class ExamAttemptAdmin(admin.ModelAdmin):
     """המענים של החניכים. לקריאה - התוכן נכתב על ידי הנבחן."""
 
-    list_display = ("full_name", "exam_display", "score", "verdict_display", "submitted_at")
+    list_display = ("full_name", "exam_display", "right_display", "score",
+                    "verdict_display", "submitted_at")
     list_filter = ("link__exam__training", "submitted_at")
     search_fields = ("full_name", "link__exam__training__name")
     inlines = [ExamAnswerInline]
     readonly_fields = (
         "link", "trainee", "full_name", "started_at", "submitted_at",
-        "score", "result_link",
+        "score", "right_display", "result_link",
     )
-    fields = ("link", "trainee", "full_name", "score", "started_at",
-              "submitted_at", "result_link")
+    fields = ("link", "trainee", "full_name", "right_display", "score",
+              "started_at", "submitted_at", "result_link")
 
     def has_add_permission(self, request):
         return False
@@ -246,6 +250,12 @@ class ExamAttemptAdmin(admin.ModelAdmin):
     @admin.display(description="מבחן")
     def exam_display(self, obj):
         return obj.link.exam.display_title
+
+    @admin.display(description="נכונות")
+    def right_display(self, obj):
+        if not obj.is_submitted:
+            return "-"
+        return obj.score_display
 
     @admin.display(description="מצב")
     def verdict_display(self, obj):

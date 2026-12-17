@@ -219,7 +219,7 @@ if env("EMAIL_HOST"):
 else:
     EMAIL_BACKEND = "django.core.mail.backends.console.EmailBackend"
 
-DEFAULT_FROM_EMAIL = env("DEFAULT_FROM_EMAIL", "Kollis <office@kollis.co.il>")
+DEFAULT_FROM_EMAIL = env("DEFAULT_FROM_EMAIL", "Kollis <office@example.co.il>")
 
 
 # ---------------------------------------------------------------- המערכת

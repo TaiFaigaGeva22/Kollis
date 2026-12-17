@@ -15,10 +15,15 @@ class CompanyProfile(models.Model):
         "שם החברה", max_length=160, default="Kollis Strategic Solutions"
     )
 
-    contact_name = models.CharField("שם איש הקשר", max_length=120, blank=True, default="Idan Vosco")
-    phone = models.CharField("טלפון", max_length=40, blank=True, default="+972-52-596-4055")
-    email = models.EmailField("דוא״ל", blank=True, default="office@kollis.co.il")
-    website = models.CharField("אתר", max_length=120, blank=True, default="www.kollis.co.il")
+    # פרטי הקשר נשארים ריקים בקוד ומוזנים פעם אחת מתוך המערכת.
+    # מספר טלפון ושם של אדם הם מידע אישי, ואין להם מקום ברפוזיטורי.
+    contact_name = models.CharField(
+        "שם איש הקשר", max_length=120, blank=True,
+        help_text="מופיע בתחתית כל מסמך. למלא פעם אחת.",
+    )
+    phone = models.CharField("טלפון", max_length=40, blank=True)
+    email = models.EmailField("דוא״ל", blank=True)
+    website = models.CharField("אתר", max_length=120, blank=True)
 
     logo = models.FileField(
         "לוגו למסמכים", upload_to="brand/", blank=True,
