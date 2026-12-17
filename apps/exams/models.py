@@ -165,17 +165,9 @@ class Exam(TimeStampedModel):
         """
         if order is None:
             order = (self.items.aggregate(models.Max("order"))["order__max"] or 0) + 1
-        item = ExamQuestion.objects.create(
-            exam=self, question=question, text_snapshot=question.text, order=order
+        return ExamQuestion.objects.create(
+            exam=self, question=question, order=order
         )
-        for option in question.options.all():
-            ExamOption.objects.create(
-                item=item,
-                text_snapshot=option.text,
-                is_correct=option.is_correct,
-                order=option.order,
-            )
-        return item
 
     def duplicate_to(self, training, *, by=None) -> "Exam":
         """מעתיק את המבחן למופע אימון אחר, בלי שום מענה."""
@@ -192,6 +184,9 @@ class Exam(TimeStampedModel):
                 exam=copy, question=item.question,
                 text_snapshot=item.text_snapshot, order=item.order,
             )
+            # השמירה מעתיקה אפשרויות טריות מהמאגר. כאן רוצים דווקא את
+            # אלה של המבחן המקורי, כולל נוסח שהותאם בו.
+            fresh.options.all().delete()
             for option in item.options.all():
                 ExamOption.objects.create(
                     item=fresh, text_snapshot=option.text_snapshot,
@@ -222,11 +217,58 @@ class ExamQuestion(models.Model):
         ordering = ["order", "id"]
 
     def __str__(self) -> str:
-        return self.text_snapshot[:60]
+        return self.text_snapshot[:60] or "שאלה בלי נוסח"
+
+    def save(self, *args, **kwargs):
+        """
+        ממלא לבד את הנוסח ואת ארבע האפשרויות מהמאגר.
+
+        בלי זה, שאלה שנבחרה במסך הניהול נשמרת ריקה: הנבחן רואה מספר
+        בלי שאלה ובלי מה לסמן. ההעתקה חייבת לשבת כאן ולא רק בפונקציה
+        שמוסיפה שאלה מהקוד, כי המסך אינו עובר דרכה.
+
+        הנוסח נשמר פעם אחת ואינו מתעדכן אחר כך, כדי שעריכה של המאגר
+        לא תשנה למפרע מבחן שכבר נבחן בו.
+        """
+        if self.question_id and not (self.text_snapshot or "").strip():
+            self.text_snapshot = self.question.text
+
+        if not self.order and self.exam_id:
+            highest = ExamQuestion.objects.filter(
+                exam_id=self.exam_id
+            ).exclude(pk=self.pk).aggregate(models.Max("order"))["order__max"]
+            self.order = (highest or 0) + 1
+
+        super().save(*args, **kwargs)
+        self.copy_options_from_bank()
+
+    def copy_options_from_bank(self) -> int:
+        """מעתיק את האפשרויות מהמאגר, אם עוד אין כאן אף אחת."""
+        if not self.question_id or self.options.exists():
+            return 0
+        created = 0
+        for option in self.question.options.all():
+            ExamOption.objects.create(
+                item=self,
+                text_snapshot=option.text,
+                is_correct=option.is_correct,
+                order=option.order,
+            )
+            created += 1
+        return created
 
     @property
     def correct_option(self):
         return self.options.filter(is_correct=True).first()
+
+    @property
+    def is_ready(self) -> bool:
+        """שאלה מוכנה למבחן: יש לה נוסח, אפשרויות, ותשובה נכונה אחת."""
+        return bool(
+            (self.text_snapshot or "").strip()
+            and self.options.count() >= 2
+            and self.options.filter(is_correct=True).count() == 1
+        )
 
 
 class ExamOption(models.Model):

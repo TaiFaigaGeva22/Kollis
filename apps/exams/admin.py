@@ -130,6 +130,8 @@ class ExamQuestionInline(admin.TabularInline):
     def edit_link(self, obj):
         if not obj.pk:
             return tag("יועתקו מהמאגר בשמירה", GREY)
+        if not obj.is_ready:
+            return tag("חסרות אפשרויות או תשובה נכונה", RED)
         return links(
             (f"פתיחה לעריכה ({obj.options.count()} אפשרויות)",
              reverse("admin:exams_examquestion_change", args=[obj.pk])),
@@ -161,7 +163,7 @@ class ExamAdmin(admin.ModelAdmin):
     search_fields = ("title", "training__name", "training__project__client__name")
     autocomplete_fields = ("training",)
     inlines = [ExamQuestionInline, ExamLinkInline]
-    readonly_fields = ("results_display",)
+    readonly_fields = ("readiness_display", "results_display")
     fieldsets = (
         (None, {"fields": ("training", "status")}),
         ("המבחן", {
@@ -169,6 +171,7 @@ class ExamAdmin(admin.ModelAdmin):
             "description": "הכותרת נבנית לבד משם האימון. ציון העובר משמש "
                            "לסימון «עבר» במסך התוצאות של החניך.",
         }),
+        ("מוכנות", {"fields": ("readiness_display",)}),
         ("תוצאות", {"fields": ("results_display",)}),
         ("חריג", {"fields": ("title",), "classes": ("collapse",)}),
     )
@@ -185,6 +188,21 @@ class ExamAdmin(admin.ModelAdmin):
         if done == started:
             return tag(f"{done} הגישו", GREEN, bold=True)
         return tag(f"{started} התחילו, {done} הגישו", AMBER)
+
+    @admin.display(description="מוכנות המבחן")
+    def readiness_display(self, obj):
+        if not obj.pk:
+            return tag("יוצג אחרי השמירה", GREY)
+        items = list(obj.items.all())
+        if not items:
+            return tag("עוד לא נבחרו שאלות", GREY)
+        broken = [item for item in items if not item.is_ready]
+        if broken:
+            return tag(
+                f"{len(broken)} מתוך {len(items)} שאלות אינן שלמות. "
+                "אסור לשלוח את הקישור כך.", RED, bold=True
+            )
+        return tag(f"{len(items)} שאלות, הכול מוכן לשליחה", GREEN, bold=True)
 
     @admin.display(description="מי נבחן ומה הציון")
     def results_display(self, obj):
