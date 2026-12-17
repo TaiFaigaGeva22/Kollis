@@ -233,6 +233,10 @@ FEEDBACK_NOTIFY_EMAILS = [
     a.strip() for a in env("FEEDBACK_NOTIFY_EMAILS", "").split(",") if a.strip()
 ]
 
+# תוקף קישור המבחן, בשעות. המבחן נעשה בסוף יום ההדרכה, ואין סיבה
+# שהקישור יישאר פתוח אחרי זה. עמוד התוצאות האישי נשאר פתוח תמיד.
+EXAM_LINK_VALID_HOURS = int(env("EXAM_LINK_VALID_HOURS", "24"))
+
 # תוקף קישור מילוי משוב, בימים.
 FEEDBACK_LINK_VALID_DAYS = int(env("FEEDBACK_LINK_VALID_DAYS", "60"))
 

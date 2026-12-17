@@ -20,18 +20,37 @@ from apps.training.models import Enrollment, Trainee
 from .models import ExamAnswer, ExamAttempt, ExamLink, ExamOption
 
 
-def _get_link(token: str) -> ExamLink:
-    link = get_object_or_404(
+def _find_link(token: str) -> ExamLink:
+    """מאתר את הקישור, בלי לבדוק תוקף."""
+    return get_object_or_404(
         ExamLink.objects.select_related("exam__training__project__client"), token=token
     )
-    if not link.is_usable:
-        raise Http404("הקישור אינו בתוקף")
-    return link
+
+
+def _open_link(request, token: str):
+    """
+    הקישור, אם עוד אפשר להיבחן דרכו.
+
+    מחזיר זוג: הקישור, או None ובמקומו מסך «המבחן סגור». מי שמגיע
+    באיחור צריך לקבל הסבר ולא דף שגיאה.
+    """
+    link = _find_link(token)
+    if link.is_usable:
+        return link, None
+
+    page = render(request, "exams/closed.html", {
+        "exam": link.exam,
+        "training": link.exam.training,
+        "reason": link.closed_reason,
+    }, status=410)
+    return None, page
 
 
 def start(request, token):
     """מסך הפתיחה: החניך מזדהה בשמו."""
-    link = _get_link(token)
+    link, closed = _open_link(request, token)
+    if closed:
+        return closed
     exam = link.exam
 
     if request.method != "POST":
@@ -80,7 +99,9 @@ def _get_attempt(link, attempt_token: str) -> ExamAttempt:
 
 def fill(request, token, attempt_token):
     """המבחן עצמו."""
-    link = _get_link(token)
+    link, closed = _open_link(request, token)
+    if closed:
+        return closed
     attempt = _get_attempt(link, attempt_token)
 
     if attempt.is_submitted:
@@ -138,9 +159,10 @@ def result(request, token, attempt_token):
     התוצאה האישית.
 
     הכתובת הזאת אישית ואינה ניתנת לניחוש, ולכן החניך יכול לחזור אליה
-    בכיתה עם המדריך. הקישור הקבוצתי עצמו כבר סגור בפניו.
+    בכיתה עם המדריך - גם אחרי שהמבחן עצמו נסגר. אין טעם לחסום מישהו
+    מלראות את מה שהוא עצמו כתב.
     """
-    link = _get_link(token)
+    link = _find_link(token)
     attempt = _get_attempt(link, attempt_token)
     if not attempt.is_submitted:
         return redirect("exams:fill", token=token, attempt_token=attempt_token)

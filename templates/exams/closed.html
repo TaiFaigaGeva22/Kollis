@@ -1,0 +1,16 @@
+{% extends "base_public.html" %}
+
+{% block title %}המבחן סגור{% endblock %}
+{% block topsub %}מבחן מסכם{% endblock %}
+
+{% block content %}
+<div class="card">
+  <h3>המבחן סגור</h3>
+  <p class="hint">{{ reason }} כבר אי אפשר להיבחן דרך הקישור הזה.</p>
+  <p class="hint">
+    מי שכבר הגיש - עמוד התוצאות האישי שלו נשאר פתוח, בכתובת שקיבל
+    בסיום המבחן.
+  </p>
+  <p class="hint">לפתיחה מחדש או להארכה, לפנות למדריך.</p>
+</div>
+{% endblock %}

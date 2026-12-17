@@ -599,3 +599,87 @@ class DuplicateKeepsEditedWordingTests(TestCase):
             copy.items.first().options.first().text_snapshot,
             "אפשרות שהותאמה למבחן",
         )
+
+
+class LinkExpiryTests(ExamFixture):
+    """
+    הקישור נפתח ל-24 שעות. אחריהן אי אפשר להיבחן, אבל מי שכבר הגיש
+    עדיין רואה את התוצאות שלו - זה בדיוק מה שעוברים עליו בכיתה.
+    """
+
+    def _expire(self):
+        from django.utils import timezone
+
+        self.link.expires_at = timezone.now() - timezone.timedelta(minutes=1)
+        self.link.save(update_fields=["expires_at"])
+
+    def test_a_fresh_link_lasts_a_day(self):
+        from django.utils import timezone
+
+        hours = (self.link.expires_at - timezone.now()).total_seconds() / 3600
+
+        self.assertAlmostEqual(hours, 24, delta=0.2)
+
+    def test_the_exam_closes_when_the_time_is_up(self):
+        self._expire()
+
+        page = self.client.get(f"/e/{self.link.token}/")
+
+        self.assertEqual(page.status_code, 410)
+        self.assertContains(page, "המבחן סגור", status_code=410)
+
+    def test_a_late_arrival_gets_an_explanation_and_not_an_error(self):
+        self._expire()
+
+        page = self.client.get(f"/e/{self.link.token}/")
+
+        self.assertContains(page, "תוקף הקישור פג", status_code=410)
+
+    def test_nobody_can_start_after_it_closed(self):
+        self._expire()
+
+        self.client.post(f"/e/{self.link.token}/", {"full_name": "מאחר"})
+
+        self.assertEqual(self.link.attempts.count(), 0)
+
+    def test_an_unfinished_exam_can_no_longer_be_filled(self):
+        self._start("חניך")
+        attempt = ExamAttempt.objects.get()
+        self._expire()
+
+        page = self.client.get(f"/e/{self.link.token}/t/{attempt.token}/fill/")
+
+        self.assertEqual(page.status_code, 410)
+
+    def test_the_results_stay_open_after_it_closed(self):
+        """לכיתה למחרת. אין טעם לחסום מישהו ממה שהוא עצמו כתב."""
+        self._start("חניך")
+        attempt = ExamAttempt.objects.get()
+        data = self._answers_for(attempt, 3)
+        data["action"] = "submit"
+        self.client.post(f"/e/{self.link.token}/t/{attempt.token}/fill/", data)
+
+        self._expire()
+        page = self.client.get(f"/e/{self.link.token}/t/{attempt.token}/")
+
+        self.assertEqual(page.status_code, 200)
+        self.assertContains(page, "המבחן הוגש")
+
+    def test_a_revoked_link_closes_too(self):
+        self.link.is_revoked = True
+        self.link.save(update_fields=["is_revoked"])
+
+        page = self.client.get(f"/e/{self.link.token}/")
+
+        self.assertContains(page, "הקישור בוטל", status_code=410)
+
+    def test_extending_the_date_opens_it_again(self):
+        from django.utils import timezone
+
+        self._expire()
+        self.link.expires_at = timezone.now() + timezone.timedelta(hours=5)
+        self.link.save(update_fields=["expires_at"])
+
+        page = self.client.get(f"/e/{self.link.token}/")
+
+        self.assertEqual(page.status_code, 200)
