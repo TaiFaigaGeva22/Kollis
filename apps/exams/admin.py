@@ -139,21 +139,44 @@ class ExamQuestionInline(admin.TabularInline):
 
 
 class ExamLinkInline(admin.StackedInline):
+    """
+    הקישור נפתח ל-24 שעות בלבד.
+
+    המבחן נעשה בסוף יום ההדרכה, ואין סיבה שהקישור יישאר פתוח אחרי
+    זה. אפשר להאריך כאן תאריך לכל מבחן בנפרד - למשל לחניך שהיה חולה.
+    """
+
     model = ExamLink
     extra = 0
     max_num = 1
-    fields = ("link_display", "sent_at", "expires_at", "is_revoked")
-    readonly_fields = ("link_display",)
+    fields = ("link_display", "validity_display", "sent_at", "expires_at",
+              "is_revoked")
+    readonly_fields = ("link_display", "validity_display")
     verbose_name = "הקישור שעובר בקבוצה"
     verbose_name_plural = "הקישור שעובר בקבוצה"
 
     @admin.display(description="הקישור")
     def link_display(self, obj):
         if not obj.pk:
-            return tag("ייווצר בשמירה", GREY)
+            return tag("ייווצר בשמירה, ויהיה פתוח ל-24 שעות", GREY)
         if not obj.is_usable:
-            return tag("הקישור אינו בתוקף", RED)
+            return tag(f"סגור. {obj.closed_reason}", RED)
         return copyable_link(obj.url)
+
+    @admin.display(description="כמה זמן נשאר")
+    def validity_display(self, obj):
+        if not obj.pk:
+            return tag("-", GREY)
+        if not obj.is_usable:
+            return tag(
+                "סגור. להארכה: לשנות את «בתוקף עד» למועד עתידי ולשמור.", AMBER
+            )
+        hours = obj.hours_left
+        if hours is None:
+            return tag("בלי תאריך תפוגה", AMBER)
+        if hours < 2:
+            return tag(f"נותרו פחות משעתיים", AMBER, bold=True)
+        return tag(f"נותרו כ-{hours} שעות", GREEN)
 
 
 @admin.register(Exam)

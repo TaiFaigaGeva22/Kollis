@@ -330,8 +330,8 @@ class ExamLink(TimeStampedModel):
             from django.conf import settings
             from django.utils import timezone
 
-            days = getattr(settings, "EXAM_LINK_VALID_DAYS", 30)
-            self.expires_at = timezone.now() + timezone.timedelta(days=days)
+            hours = getattr(settings, "EXAM_LINK_VALID_HOURS", 24)
+            self.expires_at = timezone.now() + timezone.timedelta(hours=hours)
         super().save(*args, **kwargs)
 
     @property
@@ -343,6 +343,7 @@ class ExamLink(TimeStampedModel):
 
     @property
     def is_usable(self) -> bool:
+        """האם עדיין אפשר להיבחן דרך הקישור."""
         from django.utils import timezone
 
         if self.is_revoked:
@@ -350,6 +351,27 @@ class ExamLink(TimeStampedModel):
         if self.expires_at and self.expires_at < timezone.now():
             return False
         return True
+
+    @property
+    def closed_reason(self) -> str:
+        """למה הקישור סגור, לתצוגה לנבחן שמגיע מאוחר."""
+        from django.utils import timezone
+
+        if self.is_revoked:
+            return "הקישור בוטל."
+        if self.expires_at and self.expires_at < timezone.now():
+            return "תוקף הקישור פג."
+        return ""
+
+    @property
+    def hours_left(self) -> int | None:
+        """כמה שעות נותרו, לתצוגה במסכי הניהול."""
+        from django.utils import timezone
+
+        if not self.expires_at:
+            return None
+        remaining = self.expires_at - timezone.now()
+        return max(0, int(remaining.total_seconds() // 3600))
 
 
 # ---------------------------------------------------------------- המענה
