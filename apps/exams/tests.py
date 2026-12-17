@@ -415,3 +415,187 @@ class SeededBankTests(TestCase):
         call_command("seed_exam_questions", stdout=StringIO())
 
         self.assertEqual(Question.objects.count(), 10)
+
+
+class QuestionCopiedOnSaveTests(TestCase):
+    """
+    שאלה שנבחרה במסך הניהול חייבת להגיע מלאה.
+
+    זה נשבר בפועל: המסך שמר שורה עם קישור למאגר בלבד, והנבחן ראה
+    עשרה מספרים בלי שאלות ובלי מה לסמן.
+    """
+
+    def setUp(self):
+        customer = Client.objects.create(name="ארגון לדוגמה")
+        project = Project.objects.create(name="נהיגה מתקדמת", client=customer)
+        self.training = Training.objects.create(project=project, name="רענון קיץ")
+        self.exam = Exam.objects.create(training=self.training)
+
+        self.question = Question.objects.create(text="מערכת ABS היא?")
+        for index in range(4):
+            QuestionOption.objects.create(
+                question=self.question, text=f"אפשרות {index}",
+                is_correct=(index == 1), order=index,
+            )
+
+    def test_saving_a_bare_row_fills_the_wording(self):
+        """בדיוק מה שהמסך עושה: קישור למאגר, בלי נוסח."""
+        from .models import ExamQuestion
+
+        item = ExamQuestion.objects.create(exam=self.exam, question=self.question)
+
+        self.assertEqual(item.text_snapshot, "מערכת ABS היא?")
+
+    def test_saving_a_bare_row_copies_the_options(self):
+        from .models import ExamQuestion
+
+        item = ExamQuestion.objects.create(exam=self.exam, question=self.question)
+
+        self.assertEqual(item.options.count(), 4)
+        self.assertEqual(item.correct_option.text_snapshot, "אפשרות 1")
+
+    def test_the_order_fills_itself(self):
+        from .models import ExamQuestion
+
+        first = ExamQuestion.objects.create(exam=self.exam, question=self.question)
+        second = ExamQuestion.objects.create(exam=self.exam, question=self.question)
+
+        self.assertEqual(first.order, 1)
+        self.assertEqual(second.order, 2)
+
+    def test_saving_twice_does_not_duplicate_the_options(self):
+        from .models import ExamQuestion
+
+        item = ExamQuestion.objects.create(exam=self.exam, question=self.question)
+        item.save()
+        item.save()
+
+        self.assertEqual(item.options.count(), 4)
+
+    def test_an_edited_wording_is_not_overwritten(self):
+        from .models import ExamQuestion
+
+        item = ExamQuestion.objects.create(
+            exam=self.exam, question=self.question,
+            text_snapshot="נוסח שהותאם למבחן הזה",
+        )
+        item.save()
+
+        self.assertEqual(item.text_snapshot, "נוסח שהותאם למבחן הזה")
+
+    def test_a_complete_question_is_marked_ready(self):
+        from .models import ExamQuestion
+
+        item = ExamQuestion.objects.create(exam=self.exam, question=self.question)
+
+        self.assertTrue(item.is_ready)
+
+    def test_a_question_without_options_is_not_ready(self):
+        from .models import ExamQuestion
+
+        item = ExamQuestion.objects.create(exam=self.exam, text_snapshot="שאלה ידנית")
+
+        self.assertFalse(item.is_ready)
+
+
+class RepairBrokenExamTests(TestCase):
+    """הפקודה שמתקנת מבחנים שנבנו לפני התיקון, בלי לבנות אותם מחדש."""
+
+    def setUp(self):
+        from .models import ExamOption, ExamQuestion
+
+        customer = Client.objects.create(name="ארגון לדוגמה")
+        project = Project.objects.create(name="נהיגה מתקדמת", client=customer)
+        training = Training.objects.create(project=project, name="רענון קיץ")
+        self.exam = Exam.objects.create(training=training)
+
+        self.question = Question.objects.create(text="מהו סדר הפעולות?")
+        for index in range(4):
+            QuestionOption.objects.create(
+                question=self.question, text=f"אפשרות {index}",
+                is_correct=(index == 3), order=index,
+            )
+
+        # שורה פגומה, בדיוק כפי שנשמרה לפני התיקון
+        self.broken = ExamQuestion.objects.create(exam=self.exam, order=1)
+        ExamQuestion.objects.filter(pk=self.broken.pk).update(
+            question=self.question, text_snapshot=""
+        )
+        ExamOption.objects.filter(item=self.broken).delete()
+
+    def _repair(self):
+        from io import StringIO
+
+        from django.core.management import call_command
+
+        out = StringIO()
+        call_command("backfill_exam_questions", stdout=out)
+        return out.getvalue()
+
+    def test_it_fills_the_missing_wording(self):
+        self._repair()
+
+        self.broken.refresh_from_db()
+        self.assertEqual(self.broken.text_snapshot, "מהו סדר הפעולות?")
+
+    def test_it_fills_the_missing_options(self):
+        self._repair()
+
+        self.assertEqual(self.broken.options.count(), 4)
+        self.assertEqual(self.broken.correct_option.text_snapshot, "אפשרות 3")
+
+    def test_running_it_again_changes_nothing(self):
+        self._repair()
+        self._repair()
+
+        self.assertEqual(self.broken.options.count(), 4)
+
+    def test_it_reports_a_question_with_no_link_to_the_bank(self):
+        from .models import ExamQuestion
+
+        ExamQuestion.objects.create(exam=self.exam, text_snapshot="שאלה ידנית")
+
+        self.assertIn("אינן מקושרות למאגר", self._repair())
+
+
+class DuplicateKeepsEditedWordingTests(TestCase):
+    """שכפול מבחן נושא את הנוסח שהותאם בו, ולא נוסח טרי מהמאגר."""
+
+    def setUp(self):
+        customer = Client.objects.create(name="ארגון לדוגמה")
+        project = Project.objects.create(name="נהיגה מתקדמת", client=customer)
+        self.training = Training.objects.create(project=project, name="רענון קיץ")
+        self.exam = Exam.objects.create(training=self.training)
+
+        question = Question.objects.create(text="נוסח מהמאגר")
+        for index in range(4):
+            QuestionOption.objects.create(
+                question=question, text=f"אפשרות {index}",
+                is_correct=(index == 0), order=index,
+            )
+        self.item = self.exam.add_question(question)
+
+        option = self.item.options.first()
+        option.text_snapshot = "אפשרות שהותאמה למבחן"
+        option.save()
+
+    def test_the_copy_has_exactly_four_options(self):
+        later = Training.objects.create(
+            project=self.training.project, name="רענון חורף"
+        )
+
+        copy = self.exam.duplicate_to(later)
+
+        self.assertEqual(copy.items.first().options.count(), 4)
+
+    def test_the_copy_carries_the_edited_wording(self):
+        later = Training.objects.create(
+            project=self.training.project, name="רענון חורף"
+        )
+
+        copy = self.exam.duplicate_to(later)
+
+        self.assertEqual(
+            copy.items.first().options.first().text_snapshot,
+            "אפשרות שהותאמה למבחן",
+        )
