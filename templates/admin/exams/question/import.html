@@ -1,0 +1,53 @@
+{% extends "admin/base_site.html" %}
+
+{% comment %}
+הדבקת מבחן קיים. מוצגת תצוגה מקדימה לפני השמירה, כי טעות במפתח
+התשובות מתגלה אחרת רק אחרי שחניך נבחן.
+{% endcomment %}
+
+{% block content %}
+<div style="max-width:880px">
+
+  {% if parsed %}
+    <div style="background:#f6f8f7;border:1px solid #dde3df;border-radius:8px;padding:14px 18px;margin-bottom:18px">
+      <strong>נמצאו {{ parsed|length }} שאלות.</strong>
+      {% if broken %}
+        <span style="color:#A32D2D">{{ broken|length }} מהן אינן שלמות ולא ייובאו.</span>
+      {% endif %}
+    </div>
+
+    {% for q in parsed %}
+      <div style="border:1px solid {% if q.is_ready %}#dde3df{% else %}#E09B9B{% endif %};border-radius:8px;padding:12px 16px;margin-bottom:10px">
+        <div style="font-weight:600">{{ q.number }}. {{ q.text }}</div>
+        {% for option in q.options %}
+          <div style="padding:2px 0;{% if forloop.counter0 == q.correct %}font-weight:600;color:#2E6B4F{% endif %}">
+            {{ option }}
+            {% if forloop.counter0 == q.correct %}<span style="font-size:12px"> ← התשובה הנכונה</span>{% endif %}
+          </div>
+        {% endfor %}
+        {% for problem in q.problems %}
+          <div style="color:#A32D2D;font-size:13px">⚠ {{ problem }}</div>
+        {% endfor %}
+      </div>
+    {% endfor %}
+  {% endif %}
+
+  <form method="post">
+    {% csrf_token %}
+    {{ form.as_p }}
+    <div class="submit-row" style="margin-top:14px">
+      <input type="submit" value="{% if parsed %}בדיקה מחדש{% else %}תצוגה מקדימה{% endif %}">
+      {% if ready %}
+        <input type="submit" name="confirm" value="ייבוא {{ ready|length }} שאלות למאגר"
+               class="default" style="margin-inline-start:8px">
+      {% endif %}
+      <a href="{% url 'admin:exams_question_changelist' %}" class="button"
+         style="margin-inline-start:8px">ביטול</a>
+    </div>
+  </form>
+
+  <p class="help" style="margin-top:16px">
+    מפתח התשובות נשמר במסד הנתונים בלבד, ואינו נכנס לקוד.
+  </p>
+</div>
+{% endblock %}

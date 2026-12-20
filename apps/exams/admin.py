@@ -47,6 +47,31 @@ class QuestionOptionInline(admin.TabularInline):
     verbose_name_plural = "אפשרויות תשובה - לסמן אחת כנכונה"
 
 
+class ImportQuestionsForm(forms.Form):
+    """
+    הדבקת מבחן קיים מוורד, במקום הקלדת ארבעים שדות.
+
+    מפתח התשובות נשמר במסד הנתונים בלבד. הוא אינו עובר דרך הקוד
+    ואינו נכנס לרפוזיטורי, שהוא פתוח לכל.
+    """
+
+    questions = forms.CharField(
+        label="השאלות",
+        widget=forms.Textarea(attrs={"rows": 18, "style": "width:100%"}),
+        help_text="להדביק מהמבחן כמו שהוא: «1. השאלה?» ואחריה «א.» עד «ד.».",
+    )
+    answer_key = forms.CharField(
+        label="מפתח התשובות",
+        widget=forms.Textarea(attrs={"rows": 3, "style": "width:100%"}),
+        help_text="«ב ד ג א ג ד א ב ג א» או «1-ב, 2-ד». "
+                  "נשמר במסד הנתונים בלבד.",
+    )
+    category = forms.CharField(
+        label="קטגוריה", required=False, max_length=80,
+        help_text="לנוחות הסינון. אפשר להשאיר ריק.",
+    )
+
+
 @admin.register(Question)
 class QuestionAdmin(admin.ModelAdmin):
     """
@@ -55,6 +80,7 @@ class QuestionAdmin(admin.ModelAdmin):
     אותן שאלות משמשות כל לקוח. מה שמשתנה הוא הבחירה מתוך המאגר.
     """
 
+    change_list_template = "admin/exams/question/change_list.html"
     list_display = ("short_text", "category", "options_display", "is_active", "order")
     list_editable = ("is_active", "order")
     list_filter = ("is_active", "category", "training_types")
@@ -69,6 +95,56 @@ class QuestionAdmin(admin.ModelAdmin):
         }),
         ("מצב", {"fields": ("is_active", "notes")}),
     )
+
+    def get_urls(self):
+        from django.urls import path
+
+        return [
+            path(
+                "import/",
+                self.admin_site.admin_view(self.import_questions),
+                name="exams_question_import",
+            ),
+            *super().get_urls(),
+        ]
+
+    def import_questions(self, request):
+        """מסך הדבקה של מבחן קיים."""
+        from django.shortcuts import redirect, render
+
+        from .importer import import_questions as save_questions
+        from .importer import parse_exam
+
+        parsed = None
+        if request.method == "POST":
+            form = ImportQuestionsForm(request.POST)
+            if form.is_valid():
+                parsed = parse_exam(
+                    form.cleaned_data["questions"], form.cleaned_data["answer_key"]
+                )
+                if request.POST.get("confirm"):
+                    added = save_questions(
+                        parsed, category=form.cleaned_data["category"]
+                    )
+                    skipped = len(parsed) - added
+                    note = f"נוספו {added} שאלות למאגר."
+                    if skipped:
+                        note += f" {skipped} דולגו - כבר קיימות או לא שלמות."
+                    self.message_user(request, note)
+                    return redirect("admin:exams_question_changelist")
+        else:
+            form = ImportQuestionsForm()
+
+        return render(request, "admin/exams/question/import.html", {
+            **self.admin_site.each_context(request),
+            "title": "ייבוא שאלות ממבחן קיים",
+            "form": form,
+            "parsed": parsed,
+            "ready": [q for q in parsed if q.is_ready] if parsed else [],
+            "broken": [q for q in parsed if not q.is_ready] if parsed else [],
+            "letters": "אבגד",
+            "opts": self.model._meta,
+        })
 
     @admin.display(description="תשובות")
     def options_display(self, obj):

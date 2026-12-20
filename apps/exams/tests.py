@@ -371,6 +371,17 @@ class SeededBankTests(TestCase):
         "בצמיגי A/T": "ד",
         "מזהה מחלף": "א",
         "במצב H4": "ג",
+        # המבחן השני
+        "מרכז כובד": "ב",
+        "מה תפקידה של מערכת ABS": "ד",
+        "מושב הנהג ומראות": "ג",
+        "בדיקת תקינות טרם": "א",
+        "מערכת ESP (בקרת": "ג",
+        "סדר הפעולות הנכון יותר": "ד",
+        "בנסיעה לפנים": "א",
+        "בנסיעה לאחור בתרגיל": "ב",
+        "הדיפרנציאל המרכזי בנסיעה": "ג",
+        "רעידות חזקות בדוושת": "א",
     }
 
     def setUp(self):
@@ -386,8 +397,8 @@ class SeededBankTests(TestCase):
         right = question.options.filter(is_correct=True).first()
         return letters[ids.index(right.id)] if right else "?"
 
-    def test_all_ten_questions_are_loaded(self):
-        self.assertEqual(Question.objects.count(), 10)
+    def test_both_exams_are_loaded(self):
+        self.assertEqual(Question.objects.count(), 20)
 
     def test_every_question_has_four_options(self):
         for question in Question.objects.all():
@@ -414,7 +425,7 @@ class SeededBankTests(TestCase):
 
         call_command("seed_exam_questions", stdout=StringIO())
 
-        self.assertEqual(Question.objects.count(), 10)
+        self.assertEqual(Question.objects.count(), 20)
 
 
 class QuestionCopiedOnSaveTests(TestCase):
@@ -683,3 +694,108 @@ class LinkExpiryTests(ExamFixture):
         page = self.client.get(f"/e/{self.link.token}/")
 
         self.assertEqual(page.status_code, 200)
+
+
+class ImportFromExamTextTests(TestCase):
+    """
+    ייבוא מבחן קיים מוורד.
+
+    מפתח התשובות נשמר במסד בלבד ואינו עובר דרך הקוד, כי הרפוזיטורי
+    פתוח לכל.
+    """
+
+    SAMPLE = """
+1. מה תפקידה של מערכת ABS?
+א. קיצור מרחק הבלימה בחצי במהירות גבוהה.
+ב. בקרת יציבות הבולמת כל גלגל בנפרד בעת החלקה.
+ג. נעילת הדיפרנציאל המרכזי בירידה תלולה.
+ד. מניעת נעילת גלגלים בבלימת חירום כדי לאפשר היגוי.
+
+2. מה חובה לבדוק בבדיקת תקינות טרם נהיגה?
+א. נזילות, נוזלי מנוע, רצועות, צמיגים, תאורה וציוד נהג.
+ב. מפלס דלק ונורות אזהרה בלבד.
+ג. גלגל רזרבי ומטף בלבד.
+ד. בדיקת נוזלים רק לאחר נסיעה של מעל 500 ק"מ.
+"""
+
+    def _parse(self, key="ד א"):
+        from .importer import parse_exam
+
+        return parse_exam(self.SAMPLE, key)
+
+    def test_both_questions_are_found(self):
+        parsed = self._parse()
+
+        self.assertEqual(len(parsed), 2)
+        self.assertEqual(parsed[0].number, 1)
+
+    def test_four_options_each(self):
+        for question in self._parse():
+            with self.subTest(number=question.number):
+                self.assertEqual(len(question.options), 4)
+
+    def test_the_answer_key_is_applied(self):
+        parsed = self._parse("ד א")
+
+        self.assertEqual(parsed[0].correct, 3)      # ד
+        self.assertEqual(parsed[1].correct, 0)      # א
+
+    def test_the_numbered_key_format_also_works(self):
+        parsed = self._parse("1-ד, 2-א")
+
+        self.assertEqual(parsed[0].correct, 3)
+        self.assertEqual(parsed[1].correct, 0)
+
+    def test_a_question_split_over_two_lines_stays_whole(self):
+        from .importer import parse_questions
+
+        parsed = parse_questions(
+            "1. שאלה שנשברה\nבאמצע השורה?\nא. כן\nב. לא"
+        )
+
+        self.assertEqual(parsed[0].text, "שאלה שנשברה באמצע השורה?")
+
+    def test_importing_creates_the_questions_with_their_answers(self):
+        from .importer import import_questions
+
+        added = import_questions(self._parse(), category="בטיחות")
+
+        self.assertEqual(added, 2)
+        self.assertEqual(Question.objects.count(), 2)
+        first = Question.objects.get(text__startswith="מה תפקידה")
+        self.assertTrue(first.correct_option.text.startswith("מניעת נעילת"))
+
+    def test_a_question_that_exists_is_not_added_twice(self):
+        from .importer import import_questions
+
+        import_questions(self._parse())
+        added = import_questions(self._parse())
+
+        self.assertEqual(added, 0)
+        self.assertEqual(Question.objects.count(), 2)
+
+    def test_a_question_without_a_key_entry_is_flagged_and_skipped(self):
+        from .importer import import_questions
+
+        parsed = self._parse("ד")      # מפתח לשאלה הראשונה בלבד
+
+        self.assertFalse(parsed[1].is_ready)
+        self.assertIn("אין תשובה נכונה במפתח", parsed[1].problems)
+        self.assertEqual(import_questions(parsed), 1)
+
+    def test_the_screen_shows_a_preview_before_saving(self):
+        from django.contrib.auth import get_user_model
+
+        User = get_user_model()
+        staff = User.objects.create_superuser(
+            username="ops", password="a-long-test-password", can_manage_users=True,
+        )
+        self.client.force_login(staff)
+
+        page = self.client.post("/admin/exams/question/import/", {
+            "questions": self.SAMPLE, "answer_key": "ד א", "category": "",
+        })
+
+        self.assertContains(page, "נמצאו 2 שאלות")
+        self.assertContains(page, "התשובה הנכונה")
+        self.assertEqual(Question.objects.count(), 0)      # עוד לא נשמר
