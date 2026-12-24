@@ -90,6 +90,7 @@ INSTALLED_APPS = [
     "apps.summaries",
     "apps.certificates",
     "apps.exams",
+    "apps.finance",
 ]
 
 MIDDLEWARE = [
