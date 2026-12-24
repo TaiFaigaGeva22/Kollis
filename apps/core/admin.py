@@ -35,12 +35,32 @@ class UserAdmin(BaseUserAdmin):
             "description": "«ניהול משתמשים» מאפשר ליצור משתמשים ולשנות הרשאות. "
                            "לתת רק לבעלי החברה.",
         }),
+        ("גישה לנתונים פיננסיים", {
+            "fields": ("can_view_finance", "can_manage_finance_access"),
+            "description": "רשימת הצופים נקבעת על ידי מי שסומן «רשאי לקבוע "
+                           "מי רואה». מי שאין לו את הסימון הזה רואה את "
+                           "השדות אך אינו יכול לשנותם - גם לא מנהל-על.",
+        }),
         ("מתקדם", {
             "fields": ("is_superuser", "groups", "user_permissions"),
             "classes": ("collapse",),
         }),
         ("תאריכים", {"fields": ("last_login", "date_joined")}),
     )
+
+    FINANCE_FIELDS = ("can_view_finance", "can_manage_finance_access")
+
+    def get_readonly_fields(self, request, obj=None):
+        """
+        רק מי שרשאי לקבוע גישה פיננסית יכול לשנות את שני הסימונים.
+
+        בלי זה, כל מנהל משתמשים היה מעניק לעצמו גישה לנתוני החברה -
+        וההפרדה הייתה חסרת משמעות.
+        """
+        readonly = tuple(super().get_readonly_fields(request, obj))
+        if not getattr(request.user, "can_manage_finance_access", False):
+            readonly += self.FINANCE_FIELDS
+        return readonly
 
     # -- מי בכלל רשאי להגיע לכאן --------------------------------
 

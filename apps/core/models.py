@@ -61,6 +61,39 @@ class User(AbstractUser):
                   "בלבד. מי שאין לו סימון כאן לא רואה את מסך המשתמשים כלל.",
     )
 
+    # ----- גישה לנתונים פיננסיים -----
+    #
+    # שני סימונים נפרדים, ובכוונה. הראשון הוא הצפייה עצמה, והשני
+    # הוא הזכות לקבוע מי צופה. כך בעל התחום שולט ברשימה בלי לקבל
+    # שליטה על כלל המשתמשים והרשאותיהם.
+    #
+    # «מנהל-על» אינו עוקף את השניים. זו חריגה מהברירה הרגילה של
+    # ג'נגו, והיא מכוונת: נתון פיננסי נראה רק למי שהורשה במפורש,
+    # ולא למי שבמקרה הוגדר כמנהל-על.
+    can_view_finance = models.BooleanField(
+        "רשאי לראות נתונים פיננסיים",
+        default=False,
+        help_text="הכנסות, הוצאות, דוח רווח והפסד והדשבורד. "
+                  "מי שאין לו סימון כאן לא רואה את המסכים כלל, "
+                  "גם אם הוא מנהל-על.",
+    )
+    can_manage_finance_access = models.BooleanField(
+        "רשאי לקבוע מי רואה נתונים פיננסיים",
+        default=False,
+        help_text="מעניק ומסיר את ההרשאה הקודמת לאחרים. מיועד לבעל "
+                  "התחום הפיננסי בלבד.",
+    )
+
+    @property
+    def sees_finance(self) -> bool:
+        """
+        הבדיקה היחידה שמסכים פיננסיים נשענים עליה.
+
+        מכוון שהיא אינה מכבדת מנהל-על: אחרת כל מי שהוגדר כמנהל-על
+        היה רואה את נתוני החברה, וזה ההפך ממה שנדרש.
+        """
+        return bool(self.is_active and self.can_view_finance)
+
     class Meta:
         verbose_name = "משתמש"
         verbose_name_plural = "משתמשים"
@@ -76,6 +109,8 @@ class User(AbstractUser):
         נועלת את כולם מחוץ לניהול המשתמשים בלי דרך חזרה.
         """
         super().clean()
+        self._keep_one_finance_manager()
+
         if not self.pk or self.can_manage_users:
             return
 
@@ -90,6 +125,31 @@ class User(AbstractUser):
             raise ValidationError({
                 "can_manage_users": "זהו מנהל המשתמשים האחרון. צריך למנות "
                                     "מנהל נוסף לפני שמסירים ממנו את ההרשאה.",
+            })
+
+    def _keep_one_finance_manager(self):
+        """
+        חייב להישאר מי שרשאי לקבוע את הגישה הפיננסית.
+
+        אם יוסר האחרון, איש לא יוכל להעניק גישה לנתונים הפיננסיים -
+        ואין דרך לתקן את זה מתוך המערכת.
+        """
+        if self.can_manage_finance_access:
+            return
+        was_manager = type(self).objects.filter(
+            pk=self.pk, can_manage_finance_access=True
+        ).exists()
+        if not was_manager:
+            return
+
+        others = type(self).objects.filter(
+            can_manage_finance_access=True, is_active=True
+        ).exclude(pk=self.pk)
+        if not others.exists():
+            raise ValidationError({
+                "can_manage_finance_access":
+                    "זהו האחרון שרשאי לקבוע גישה פיננסית. צריך למנות "
+                    "אחר לפני שמסירים ממנו את ההרשאה.",
             })
 
 
