@@ -126,7 +126,8 @@ class CategoryAdmin(FinanceGated):
 
 @admin.register(SourceFile)
 class SourceFileAdmin(FinanceGated):
-    list_display = ("__str__", "state", "rows_read", "pending", "uploaded_by")
+    list_display = ("__str__", "state", "what_happened", "rows_read",
+                    "pending", "uploaded_by")
     list_filter = ("kind", "status")
     search_fields = ("original_name", "parse_notes")
     readonly_fields = ("content_hash", "rows_read", "parse_notes", "uploaded_by")
@@ -154,6 +155,25 @@ class SourceFileAdmin(FinanceGated):
             SourceStatus.FAILED: RED,
         }
         return tag(obj.get_status_display(), colors.get(obj.status, GREY))
+
+    @admin.display(description="מה קרה")
+    def what_happened(self, obj):
+        """
+        שורת ההסבר, בתוך הרשימה עצמה.
+
+        הסיבה לכישלון נשמרה תמיד, אבל רק בתוך הקובץ. מי שראה «הקריאה
+        נכשלה» ברשימה לא ידע למה, ולא ידע שיש לאן ללחוץ.
+        """
+        if not obj.parse_notes:
+            return tag("טרם נקרא", GREY)
+        first = obj.parse_notes.strip().splitlines()[0]
+        short = first if len(first) <= 90 else first[:88] + "…"
+        if obj.status == SourceStatus.FAILED:
+            return format_html(
+                '<span title="{}" style="color:{}">{}</span>',
+                obj.parse_notes, RED, short,
+            )
+        return format_html('<span title="{}">{}</span>', obj.parse_notes, short)
 
     @admin.display(description="ממתין לאישור")
     def pending(self, obj):

@@ -144,6 +144,61 @@ class IngestResult:
         return "\n".join(self.notes)
 
 
+# ------------------------------------------- מה השתבש, במילים
+
+def read_payload(source) -> bytes:
+    """
+    מחזיר את תוכן הקובץ, או מסביר למה הוא איננו.
+
+    הקובץ שהועלה יושב על הדיסק של השרת, והדיסק הזה נבנה מחדש בכל
+    עדכון גרסה. בלי ההסבר הזה הכישלון נראה כתקלה במערכת, ולא כמה
+    שהוא: הקובץ פשוט אינו שם עוד.
+    """
+    try:
+        with source.upload.open("rb") as handle:
+            return handle.read()
+    except FileNotFoundError:
+        raise IngestError(
+            "הקובץ עצמו כבר אינו נמצא בשרת, ולכן אין מה לקרוא. "
+            "קבצים שהועלו נמחקים בכל עדכון גרסה של המערכת. "
+            "התנועות שנקראו מהקובץ בעבר נשמרו ולא אבדו; "
+            "כדי לקרוא אותו שוב יש להעלות אותו מחדש."
+        ) from None
+
+
+def open_workbook(payload: bytes):
+    """
+    פותח את הקובץ כגיליון, ואומר מה הוא כן אם אינו גיליון.
+
+    ‎openpyxl‎ זורק הודעה באנגלית שאינה אומרת דבר למי שהעלה קובץ
+    שגוי. כאן מזוהים שלושת המקרים הנפוצים לפי חתימת הקובץ עצמו,
+    ולא לפי הסיומת שבשמו, שאפשר לשנות בלי לשנות את התוכן.
+    """
+    import openpyxl
+
+    if payload[:4] == b"%PDF":
+        raise IngestError(
+            "הקובץ הזה הוא PDF ולא גיליון אקסל. קריאה אוטומטית של דפי "
+            "בנק עובדת על קובצי אקסל בלבד."
+        )
+    if payload[:8] == b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1":
+        raise IngestError(
+            "זהו קובץ אקסל בפורמט הישן (xls.), שאינו נתמך. "
+            "לפתוח אותו באקסל, לשמור כ-xlsx, ולהעלות מחדש."
+        )
+    if payload[:2] != b"PK":
+        raise IngestError(
+            "הקובץ אינו גיליון אקסל. יש להוריד מאתר הבנק את הגרסה "
+            "לאקסל (xlsx.)."
+        )
+    try:
+        return openpyxl.load_workbook(BytesIO(payload), data_only=True)
+    except Exception as problem:  # noqa: BLE001 - ההודעה נמסרת למשתמש
+        raise IngestError(
+            f"לא ניתן לפתוח את הקובץ כגיליון אקסל: {problem}"
+        ) from None
+
+
 # ------------------------------------------------------- קריאת הבנק
 
 BANK_REQUIRED = ["תאריך", "הפעולה", "חובה", "זכות"]
@@ -269,6 +324,29 @@ def a_card_statement_covers(when: date) -> bool:
     ).exists()
 
 
+def read_with(reader, workbook, source) -> list[ParsedRow]:
+    """
+    קורא את הגיליון, ומבחין בין «קובץ לא מוכר» ל«סוג שגוי».
+
+    שתי הטעויות נראות זהות למי שקורא: העמודות לא נמצאו. אבל אחת
+    נפתרת בשינוי שדה אחד במסך, והשנייה דורשת קובץ אחר. ההודעה
+    צריכה לומר במה מדובר.
+    """
+    try:
+        return reader(workbook.active)
+    except IngestError as problem:
+        other = SourceKind.CARD if source.kind == SourceKind.BANK else SourceKind.BANK
+        try:
+            READERS[other](workbook.active)
+        except IngestError:
+            raise problem from None
+        raise IngestError(
+            f"הקובץ סומן כ«{source.get_kind_display()}», אך העמודות שבו "
+            f"הן של «{SourceKind(other).label}». יש לשנות את «סוג הקובץ» "
+            f"ולקרוא מחדש."
+        ) from None
+
+
 # ------------------------------------------------------- הקליטה עצמה
 
 def ingest(source: SourceFile) -> IngestResult:
@@ -278,8 +356,6 @@ def ingest(source: SourceFile) -> IngestResult:
     הקריאה בטוחה לחזרה: שורה שכבר נוצרה מאותו קובץ ומאותה שורה אינה
     נוצרת שוב. כך אפשר לקרוא קובץ מחדש אחרי תיקון בלי לשכפל אותו.
     """
-    import openpyxl
-
     reader = READERS.get(source.kind)
     if reader is None:
         raise IngestError(
@@ -291,13 +367,12 @@ def ingest(source: SourceFile) -> IngestResult:
 
     # הקובץ נקרא לזיכרון ונסגר מיד. השארת הידית פתוחה נועלת את הקובץ
     # במערכת ההפעלה, ואז אי אפשר להחליף אותו או למחוק אותו.
-    with source.upload.open("rb") as handle:
-        payload = handle.read()
+    payload = read_payload(source)
 
     source.content_hash = hashlib.sha256(payload).hexdigest()
-    workbook = openpyxl.load_workbook(BytesIO(payload), data_only=True)
+    workbook = open_workbook(payload)
 
-    rows = reader(workbook.active)
+    rows = read_with(reader, workbook, source)
     result = IngestResult()
 
     if not rows:
