@@ -107,6 +107,20 @@ def grouped_app_list(request, app_label=None):
                 "models": models,
             })
 
+    if getattr(request.user, "sees_finance", False):
+        finance = next((s for s in sections if s["name"] == "כספים"), None)
+        if finance:
+            # הדשבורד אינו טבלה ולכן ממשק הניהול אינו מכיר אותו. הוא
+            # נוסף כאן ידנית, בראש המקטע, כי הוא המסך שנכנסים אליו.
+            finance["models"].insert(0, {
+                "name": "דשבורד",
+                "object_name": "FinanceDashboard",
+                "admin_url": "/finance/",
+                "add_url": None,
+                "view_only": True,
+                "perms": {"add": False, "change": False, "delete": False, "view": True},
+            })
+
     leftovers = sorted(available.values(), key=lambda m: m["name"])
     if leftovers:
         settings_section = next(

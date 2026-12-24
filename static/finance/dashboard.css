@@ -1,0 +1,422 @@
+/* ==========================================================================
+   הדשבורד הפיננסי.
+
+   הצבעים מחומרי החברה: ירוק הזית ‎#334038‎ והקרם ‎#EFE8E1‎.
+   עומד בפני עצמו ואינו נשען על גיליונות ממשק הניהול, כדי שההדפסה
+   ל-PDF תצא זהה למסך.
+   ========================================================================== */
+
+:root {
+    --olive: #334038;
+    --olive-dark: #2B3630;
+    --olive-soft: #5A7355;
+    --cream: #EFE8E1;
+    --cream-light: #F7F4EF;
+    --ink: #222B26;
+    --ink-soft: #5A635C;
+    --ink-faint: #949C95;
+    --line: #E3DDD4;
+    --surface: #FFFFFF;
+    --income: #4A7A55;
+    --expense: #A4543F;
+    --warn: #9A6410;
+    --warn-soft: #FBF2E2;
+    --radius: 14px;
+    --font: "Assistant", "Segoe UI", system-ui, sans-serif;
+}
+
+* { box-sizing: border-box; }
+
+body {
+    margin: 0;
+    font-family: var(--font);
+    font-size: 15px;
+    color: var(--ink);
+    background: #F6F3EE;
+}
+
+a { color: var(--olive); }
+
+.fin-wrap {
+    max-width: 1280px;
+    margin: 0 auto;
+    padding: 20px 20px 56px;
+}
+
+/* ---------- הכותרת העליונה ---------- */
+
+.fin-top {
+    background: var(--olive);
+    color: var(--cream);
+}
+
+.fin-top-inner {
+    max-width: 1280px;
+    margin: 0 auto;
+    padding: 14px 20px;
+    display: flex;
+    align-items: center;
+    gap: 18px;
+    flex-wrap: wrap;
+}
+
+.fin-logo {
+    height: 34px;
+    width: auto;
+    filter: brightness(0) invert(1);
+    opacity: .95;
+}
+
+.fin-top h1 {
+    margin: 0;
+    font-size: 17px;
+    font-weight: 600;
+    letter-spacing: .01em;
+}
+
+.fin-top-spacer { flex: 1 1 auto; }
+
+.fin-rates {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+.fin-rate {
+    padding: 5px 11px;
+    font-size: 12.5px;
+    border-radius: 999px;
+    background: rgba(239, 232, 225, .12);
+    border: 1px solid rgba(239, 232, 225, .2);
+}
+
+.fin-rate b { font-weight: 600; }
+.fin-rate small { opacity: .62; margin-inline-start: 5px; }
+
+.fin-top a {
+    color: var(--cream);
+    font-size: 13.5px;
+    text-decoration: none;
+    border-bottom: 1px solid rgba(239, 232, 225, .4);
+}
+
+/* ---------- בורר התקופה ---------- */
+
+.fin-period {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+    margin: 18px 0 20px;
+}
+
+.fin-pill {
+    padding: 7px 14px;
+    font-size: 13.5px;
+    color: var(--ink-soft);
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    text-decoration: none;
+}
+
+.fin-pill:hover { background: var(--cream-light); }
+
+.fin-pill.is-on {
+    color: var(--cream);
+    background: var(--olive);
+    border-color: var(--olive);
+    font-weight: 600;
+}
+
+.fin-period form {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    flex-wrap: wrap;            /* בטלפון השורה נשברת במקום לגלוש */
+    margin-inline-start: auto;
+}
+
+/* גרף אינו גולש מהכרטיס שלו, גם במסך צר */
+.fin-card svg {
+    display: block;
+    max-width: 100%;
+    height: auto;
+}
+
+.fin-period input[type="date"] {
+    padding: 6px 9px;
+    font: inherit;
+    font-size: 13px;
+    color: var(--ink);
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 9px;
+}
+
+.fin-period button,
+.fin-print {
+    padding: 7px 15px;
+    font: inherit;
+    font-size: 13.5px;
+    font-weight: 600;
+    color: var(--cream);
+    background: var(--olive);
+    border: 1px solid var(--olive);
+    border-radius: 9px;
+    cursor: pointer;
+    text-decoration: none;
+}
+
+.fin-print { display: inline-block; }
+
+/* ---------- הודעות ---------- */
+
+.fin-notice {
+    margin: 0 0 18px;
+    padding: 12px 16px;
+    font-size: 14px;
+    color: var(--warn);
+    background: var(--warn-soft);
+    border: 1px solid #E6D3AC;
+    border-radius: var(--radius);
+}
+
+.fin-notice a { color: var(--warn); font-weight: 600; }
+
+/* ---------- כרטיסי הסיכום ---------- */
+
+.fin-kpis {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+    gap: 14px;
+    margin-bottom: 18px;
+}
+
+.fin-kpi {
+    padding: 17px 19px;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+}
+
+.fin-kpi h3 {
+    margin: 0 0 7px;
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--ink-soft);
+}
+
+.fin-kpi .fin-figure {
+    font-size: 25px;
+    font-weight: 600;
+    letter-spacing: -.015em;
+    line-height: 1.15;
+}
+
+.fin-kpi small {
+    display: block;
+    margin-top: 5px;
+    font-size: 12.5px;
+    color: var(--ink-faint);
+}
+
+.fin-income .fin-figure { color: var(--income); }
+.fin-expense .fin-figure { color: var(--expense); }
+.fin-profit .fin-figure { color: var(--olive); }
+.fin-loss .fin-figure { color: var(--expense); }
+
+/* ---------- כרטיסים ---------- */
+
+.fin-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+    margin-bottom: 16px;
+}
+
+@media (min-width: 980px) {
+    .fin-grid-2 { grid-template-columns: minmax(0, 340px) minmax(0, 1fr); }
+    .fin-grid-half { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+.fin-card {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    overflow: hidden;
+}
+
+.fin-card > h2 {
+    margin: 0;
+    padding: 13px 18px;
+    font-size: 14.5px;
+    font-weight: 600;
+    color: var(--cream);
+    background: var(--olive-dark);
+}
+
+.fin-card-body { padding: 18px; }
+
+.fin-chart-empty {
+    margin: 0;
+    padding: 26px 8px;
+    text-align: center;
+    font-size: 13.5px;
+    color: var(--ink-faint);
+}
+
+/* ---------- מקרא העוגה ---------- */
+
+.fin-donut {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 16px;
+}
+
+.fin-legend {
+    width: 100%;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.fin-legend li {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    padding: 7px 0;
+    font-size: 13.5px;
+    border-bottom: 1px solid #F2EEE8;
+}
+
+.fin-legend li:last-child { border-bottom: 0; }
+
+.fin-dot {
+    flex: 0 0 auto;
+    width: 11px;
+    height: 11px;
+    border-radius: 3px;
+}
+
+.fin-legend .fin-legend-name { flex: 1 1 auto; }
+.fin-legend .fin-legend-name a { text-decoration: none; }
+.fin-legend .fin-legend-name a:hover { text-decoration: underline; }
+.fin-legend .fin-legend-share { color: var(--ink-faint); font-size: 12.5px; }
+.fin-legend .fin-legend-sum { font-weight: 600; white-space: nowrap; }
+
+/* ---------- דוח רווח והפסד ---------- */
+
+.fin-pnl { width: 100%; border-collapse: collapse; }
+
+.fin-pnl th,
+.fin-pnl td {
+    padding: 10px 18px;
+    text-align: start;
+    font-size: 14px;
+    border-bottom: 1px solid #F2EEE8;
+}
+
+.fin-pnl thead th {
+    font-size: 12.5px;
+    font-weight: 600;
+    color: var(--ink-soft);
+    background: var(--cream-light);
+}
+
+.fin-pnl td:last-child,
+.fin-pnl th:last-child { text-align: end; white-space: nowrap; }
+
+.fin-pnl .fin-section td {
+    font-weight: 600;
+    color: var(--olive);
+    background: #FBFAF7;
+}
+
+.fin-pnl .fin-child td {
+    padding-top: 6px;
+    padding-bottom: 6px;
+    font-size: 13px;
+    color: var(--ink-soft);
+}
+
+.fin-pnl .fin-child td:first-child { padding-inline-start: 38px; }
+
+.fin-pnl .fin-bottom td {
+    font-size: 15.5px;
+    font-weight: 700;
+    color: var(--olive);
+    background: var(--cream);
+    border-bottom: 0;
+}
+
+.fin-pnl a { text-decoration: none; }
+.fin-pnl a:hover { text-decoration: underline; }
+
+/* ---------- רשימות ---------- */
+
+.fin-list { margin: 0; padding: 0; list-style: none; }
+
+.fin-list li {
+    padding: 11px 18px;
+    font-size: 13.5px;
+    border-bottom: 1px solid #F2EEE8;
+}
+
+.fin-list li:last-child { border-bottom: 0; }
+.fin-list b { display: block; margin-bottom: 2px; font-weight: 600; }
+.fin-list span { color: var(--ink-soft); font-size: 12.5px; }
+
+.fin-empty {
+    margin: 0;
+    padding: 20px 18px;
+    font-size: 13.5px;
+    color: var(--ink-faint);
+}
+
+/* ---------- טבלת הפירוט ---------- */
+
+.fin-rows { width: 100%; border-collapse: collapse; }
+
+.fin-rows th,
+.fin-rows td {
+    padding: 10px 14px;
+    text-align: start;
+    font-size: 13.5px;
+    border-bottom: 1px solid #F2EEE8;
+}
+
+.fin-rows thead th {
+    font-size: 12.5px;
+    color: var(--ink-soft);
+    background: var(--cream-light);
+}
+
+.fin-rows td.fin-sum { text-align: end; white-space: nowrap; font-weight: 600; }
+
+/* ---------- מסך צר ---------- */
+
+@media (max-width: 720px) {
+    .fin-wrap { padding: 14px 13px 40px; }
+    .fin-top-inner { padding: 12px 13px; gap: 11px; }
+    .fin-top h1 { font-size: 15px; }
+    .fin-logo { height: 28px; }
+    .fin-period form { margin-inline-start: 0; width: 100%; }
+    .fin-kpi .fin-figure { font-size: 21px; }
+    .fin-pnl th, .fin-pnl td { padding: 9px 12px; font-size: 13px; }
+    .fin-pnl .fin-child td:first-child { padding-inline-start: 26px; }
+    .fin-rows thead { display: none; }
+    .fin-rows td { display: block; border: 0; padding: 3px 14px; }
+    .fin-rows tr { display: block; padding: 9px 0; border-bottom: 1px solid #F2EEE8; }
+    .fin-rows td.fin-sum { text-align: start; }
+}
+
+/* ---------- הדפסה ---------- */
+
+@media print {
+    body { background: #FFFFFF; }
+    .fin-period, .fin-print, .fin-top a { display: none !important; }
+    .fin-card, .fin-kpi { break-inside: avoid; }
+    .fin-grid { gap: 10px; }
+}

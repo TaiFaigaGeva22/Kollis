@@ -1,0 +1,53 @@
+{% load static %}<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>{{ title }} · קוליס</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Assistant:wght@400;500;600;700&display=swap">
+{% if printing %}
+  {% comment %}
+    מנוע ההדפסה טוען את הדף ממחרוזת, ולכן אינו יודע לפתור כתובת
+    יחסית לגיליון או ללוגו. בהדפסה שניהם מוטמעים בתוך הדף.
+
+    ‎{# ... #}‎ על פני כמה שורות אינו הערה אלא טקסט שמודפס על הדף.
+  {% endcomment %}
+  <style>{{ stylesheet }}</style>
+{% else %}
+  <link rel="stylesheet" href="{% static 'finance/dashboard.css' %}">
+{% endif %}
+<meta name="robots" content="noindex,nofollow">
+</head>
+<body>
+
+<header class="fin-top">
+  <div class="fin-top-inner">
+    <img src="{% if printing %}{{ logo_data_uri }}{% else %}{% static 'brand/kollis-logo.svg' %}{% endif %}"
+         alt="Kollis" class="fin-logo">
+    <h1>{{ title }}</h1>
+
+    <span class="fin-top-spacer"></span>
+
+    {% if rates %}
+      <div class="fin-rates">
+        {% for rate in rates %}
+          <span class="fin-rate">
+            <b>{{ rate.get_currency_display }}</b> {{ rate.rate|floatformat:3 }} ₪
+            <small>{{ rate.rate_date|date:"d.m" }}</small>
+          </span>
+        {% endfor %}
+      </div>
+    {% endif %}
+
+    {% if not printing %}<a href="/admin/">חזרה למערכת</a>{% endif %}
+  </div>
+</header>
+
+<main class="fin-wrap">
+  {% block content %}{% endblock %}
+</main>
+
+</body>
+</html>

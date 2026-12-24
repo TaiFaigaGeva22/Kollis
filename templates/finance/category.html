@@ -1,0 +1,49 @@
+{% extends "finance/base.html" %}
+{% load money %}
+
+{% comment %}
+הקלוזאפ: מה בדיוק היה בקטגוריה אחת בתקופה.
+{% endcomment %}
+
+{% block content %}
+
+<div class="fin-period">
+  <a class="fin-pill" href="{% url 'finance:dashboard' %}?from={{ period.start|date:'Y-m-d' }}&to={{ period.end|date:'Y-m-d' }}">
+    חזרה לדשבורד
+  </a>
+  <span class="fin-pill is-on">{{ period_label }}</span>
+</div>
+
+<div class="fin-kpis">
+  <div class="fin-kpi fin-expense">
+    <h3>{% if category %}{{ category.name }}{% else %}ללא סיווג{% endif %}</h3>
+    <div class="fin-figure">{{ total|shekels }} ₪</div>
+    <small>{{ rows|length }} תנועות</small>
+  </div>
+</div>
+
+<section class="fin-card">
+  <h2>הפירוט</h2>
+  <table class="fin-rows">
+    <thead>
+      <tr>
+        <th>תאריך</th><th>תיאור</th><th>תת-קטגוריה</th><th>מקור</th><th>סכום</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for row in rows %}
+        <tr>
+          <td>{{ row.occurred_on|date:"d.m.Y" }}</td>
+          <td>{{ row.description }}</td>
+          <td>{% if row.category and row.category.parent_id %}{{ row.category.name }}{% else %}&mdash;{% endif %}</td>
+          <td>{% if row.source_file %}{{ row.source_file.get_kind_display }}{% else %}הזנה ידנית{% endif %}</td>
+          <td class="fin-sum">{{ row.amount_ils|shekels }} ₪</td>
+        </tr>
+      {% empty %}
+        <tr><td colspan="5" class="fin-empty">אין תנועות מאושרות בתקופה הזו.</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</section>
+
+{% endblock %}
