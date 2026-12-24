@@ -319,10 +319,16 @@ class Invoice(SoftDeleteModel, TimeStampedModel):
     שולמה, בלי שהיא תנפח את ההכנסות של החודש.
     """
 
+    document = models.FileField(
+        "קובץ החשבונית", upload_to="finance/invoices/%Y/%m/", blank=True,
+        help_text="ה-PDF שהופק ללקוח. נשמר כדי שאפשר יהיה לפתוח אותו "
+                  "מהדוח, גם שנים אחרי.",
+    )
     source_file = models.ForeignKey(
-        SourceFile, verbose_name="קובץ החשבונית",
+        SourceFile, verbose_name="נקראה מתוך",
         null=True, blank=True, on_delete=models.PROTECT,
         related_name="invoices",
+        help_text="משמש רק כשהחשבונית נקלטה מקובץ. בהזנה ידנית נשאר ריק.",
     )
 
     number = models.CharField("מספר חשבונית", max_length=40, db_index=True)
@@ -385,6 +391,103 @@ class Invoice(SoftDeleteModel, TimeStampedModel):
 
         if self.paid_on and self.issued_on and self.paid_on < self.issued_on:
             raise ValidationError({"paid_on": "התשלום אינו יכול להקדים את ההפקה."})
+
+    # ------------------------------------------- הכניסה לדוח
+
+    DUPLICATE_WINDOW_DAYS = 10
+
+    def sync_transaction(self):
+        """
+        מכניסה את החשבונית לדוח כשהיא שולמה, ומוציאה אותה כשלא.
+
+        ההכנסה נרשמת ביום התשלום ולא ביום ההפקה. דוח שנבנה מדפי בנק
+        מדבר על כסף שנכנס בפועל, וחשבונית שהופקה בדצמבר ושולמה
+        בפברואר שייכת לפברואר.
+
+        התנועה מתעדכנת ואינה נוצרת מחדש: תיקון סכום בחשבונית מתקן
+        את השורה הקיימת, ואינו מוסיף שורה שנייה לצידה.
+        """
+        from django.apps import apps
+
+        if not (self.is_paid and self.paid_on):
+            if self.transaction_id:
+                self.transaction.delete()
+                Invoice.objects.filter(pk=self.pk).update(transaction=None)
+                self.transaction = None
+            return None
+
+        Category = apps.get_model("finance", "Category")
+        category = Category.objects.filter(
+            name="הדרכות", parent__name="הכנסות", deleted_at__isnull=True,
+        ).first()
+
+        values = dict(
+            occurred_on=self.paid_on,
+            description=f"חשבונית {self.number} · {self.client_name}",
+            merchant=self.client_name[:160],
+            reference=self.number[:60],
+            direction=Direction.INCOME,
+            amount=self.amount_total,
+            currency=self.currency,
+            amount_ils=self.amount_total,
+            category=category,
+            is_confirmed=True,
+            notes="נוצרה מחשבונית",
+        )
+
+        if self.transaction_id:
+            for field, value in values.items():
+                setattr(self.transaction, field, value)
+            self.transaction.save()
+        else:
+            transaction = Transaction.objects.create(**values)
+            Invoice.objects.filter(pk=self.pk).update(transaction=transaction)
+            self.transaction = transaction
+
+        return self.transaction
+
+    def exclude_the_matching_bank_row(self):
+        """
+        מונעת ספירה כפולה מול דף העובר ושב.
+
+        התשלום של הלקוח מופיע גם כזכות בדף הבנק. בלי זה אותה הכנסה
+        הייתה נספרת פעמיים. השורה אינה נמחקת אלא מוחרגת עם סיבה
+        כתובה, כדי שיישאר ברור מה קרה ואפשר יהיה לבטל.
+
+        מוחרגת שורה אחת בלבד, הקרובה ביותר בתאריך: שני תשלומים זהים
+        באותו שבוע הם מקרה אמיתי, ולא כפילות.
+        """
+        from datetime import timedelta
+
+        if not (self.transaction_id and self.paid_on):
+            return None
+
+        window = timedelta(days=self.DUPLICATE_WINDOW_DAYS)
+        candidates = (
+            Transaction.objects
+            .filter(
+                direction=Direction.INCOME,
+                amount=self.amount_total,
+                is_excluded=False,
+                occurred_on__range=(self.paid_on - window, self.paid_on + window),
+                source_file__kind=SourceKind.BANK,
+            )
+            .exclude(pk=self.transaction_id)
+        )
+        match = min(
+            candidates,
+            key=lambda row: abs((row.occurred_on - self.paid_on).days),
+            default=None,
+        )
+        if match is None:
+            return None
+
+        match.is_excluded = True
+        match.excluded_reason = (
+            f"ההכנסה נרשמה מחשבונית {self.number}, כדי שלא תיספר פעמיים."
+        )
+        match.save(update_fields=["is_excluded", "excluded_reason"])
+        return match
 
 
 # --------------------------------------------------------- שערי מטבע

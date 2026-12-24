@@ -24,6 +24,7 @@ from .models import (
     ExchangeRate,
     Invoice,
     SourceFile,
+    SourceKind,
     SourceStatus,
     Transaction,
 )
@@ -167,7 +168,10 @@ class SourceFileAdmin(FinanceGated):
     fieldsets = (
         ("הקובץ", {
             "fields": ("kind", "upload", "original_name"),
-            "description": "סוג הקובץ אינו קישוט: חיוב מרוכז של חברת האשראי "
+            "description": "המסך הזה קורא דפי עובר ושב ופירוטי כרטיס אשראי. "
+                           "חשבונית נוספת במסך «חשבוניות», שם מצרפים את "
+                           "ה-PDF וממלאים ארבעה שדות.<br>"
+                           "סוג הקובץ אינו קישוט: חיוב מרוכז של חברת האשראי "
                            "מופיע גם בעובר ושב וגם בפירוט הכרטיס. בלי הסוג, "
                            "כל הוצאה בכרטיס הייתה נספרת פעמיים.",
         }),
@@ -215,6 +219,22 @@ class SourceFileAdmin(FinanceGated):
         return tag(f"{count} שורות", AMBER, bold=True)
 
     # -- הקריאה עצמה -------------------------------------------
+
+    def get_form(self, request, obj=None, **kwargs):
+        """
+        בהוספה מוצעים רק הסוגים שיש להם קורא.
+
+        «חשבונית» הופיעה ברשימה אך שום דבר לא קרא אותה, ומי שבחר בה
+        קיבל שורה שלא עושה דבר. בעריכת שורה קיימת הסוגים נשארים
+        מלאים, כדי שערך שכבר נשמר יוצג כפי שהוא.
+        """
+        form = super().get_form(request, obj, **kwargs)
+        if obj is None and "kind" in form.base_fields:
+            form.base_fields["kind"].choices = [
+                (SourceKind.BANK, SourceKind.BANK.label),
+                (SourceKind.CARD, SourceKind.CARD.label),
+            ]
+        return form
 
     def save_model(self, request, obj, form, change):
         """
@@ -415,15 +435,18 @@ class TransactionAdmin(FinanceGated):
 
 @admin.register(Invoice)
 class InvoiceAdmin(FinanceGated):
-    list_display = ("number", "client_name", "issued_on", "total", "payment")
+    list_display = ("number", "client_name", "issued_on", "total", "payment",
+                    "in_report")
     list_filter = ("is_paid", "currency")
     search_fields = ("number", "client_name", "notes")
     date_hierarchy = "issued_on"
     readonly_fields = ("transaction",)
     fieldsets = (
         ("החשבונית", {
-            "fields": ("number", "client_name", "issued_on", "due_on",
-                       "source_file"),
+            "fields": ("document", "number", "client_name", "issued_on",
+                       "due_on"),
+            "description": "לצרף את ה-PDF ולמלא ארבעה שדות. הקובץ נשמר "
+                           "ואפשר לפתוח אותו מכאן בכל עת.",
         }),
         ("הסכומים", {
             "fields": ("amount_before_vat", "vat_amount", "amount_total",
@@ -440,6 +463,37 @@ class InvoiceAdmin(FinanceGated):
     @admin.display(description="סך הכל", ordering="amount_total")
     def total(self, obj):
         return shekels(obj.amount_total)
+
+    def save_model(self, request, obj, form, change):
+        """
+        חשבונית ששולמה נכנסת לדוח מיד, והכפילות מול הבנק מוחרגת.
+
+        בלי זה היה צריך לזכור שני צעדים נוספים אחרי כל חשבונית, ואחד
+        מהם - מניעת הספירה הכפולה - אינו דבר שמישהו זוכר לבדוק.
+        """
+        super().save_model(request, obj, form, change)
+
+        transaction = obj.sync_transaction()
+        if transaction is None:
+            self.message_user(
+                request,
+                "החשבונית נשמרה. היא תיכנס לדוח ביום שתסומן «שולמה», "
+                "לפי תאריך התשלום.",
+            )
+            return
+
+        duplicate = obj.exclude_the_matching_bank_row()
+        note = f"החשבונית נכנסה לדוח כהכנסה בתאריך {obj.paid_on:%d.%m.%Y}."
+        if duplicate:
+            note += (" שורת הזכות המקבילה בדף הבנק הוחרגה, כדי שההכנסה "
+                     "לא תיספר פעמיים.")
+        self.message_user(request, note)
+
+    @admin.display(description="בדוח")
+    def in_report(self, obj):
+        if obj.transaction_id:
+            return tag("נספרת", GREEN)
+        return tag("לא נספרת", GREY)
 
     @admin.display(description="תשלום", ordering="is_paid")
     def payment(self, obj):
