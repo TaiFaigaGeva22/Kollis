@@ -23,8 +23,11 @@ class AdminScreensTests(TestCase):
 
     def setUp(self):
         self.admin = User.objects.create_superuser(
+            # הדגל הפיננסי נדרש כאן כי הסריקה עוברת על כל מסך רשום,
+            # והמסכים הפיננסיים חסומים בפני מי שאינו מסומן - גם מנהל-על.
+            # החסימה עצמה נבדקת ב-apps.finance.
             username="tester", password="a-long-test-password", full_name="בודק",
-            can_manage_users=True,
+            can_manage_users=True, can_view_finance=True,
         )
         self.client.force_login(self.admin)
 

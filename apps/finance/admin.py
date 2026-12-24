@@ -1,0 +1,281 @@
+"""
+מסכי הניהול של המודול הפיננסי.
+
+כל מסך כאן יושב מאחורי שער אחד: ‎FinanceGated‎. השער בודק את הדגל
+«רשאי לראות נתונים פיננסיים» ואינו מכבד מנהל-על, לפי ההחלטה שהתקבלה.
+מי שאין לו את הדגל אינו רואה את המקטע בדף הבית, ואינו מגיע למסך גם
+בהקלדה ישירה של הכתובת.
+
+זו סטייה מכוונת מהתנהגות ג'נגו, שבה מנהל-על רואה הכל. היא נדרשה
+במפורש, ולכן היא מאומתת בבדיקות ולא רק מתועדת כאן.
+"""
+
+from django.contrib import admin
+from django.utils.html import format_html
+
+from apps.core.admin_utils import AMBER, GREEN, GREY, RED, tag
+
+from .models import (
+    Category,
+    ClassificationRule,
+    Direction,
+    ExchangeRate,
+    Invoice,
+    SourceFile,
+    SourceStatus,
+    Transaction,
+)
+
+
+class FinanceGated(admin.ModelAdmin):
+    """
+    שער הגישה לכל מסך פיננסי.
+
+    ‎has_module_permission‎ מסתיר את המקטע כולו מדף הבית.
+    שאר הבדיקות חוסמות את המסכים עצמם, גם בכתובת ישירה.
+    """
+
+    @staticmethod
+    def _sees(request) -> bool:
+        return bool(getattr(request.user, "sees_finance", False))
+
+    def has_module_permission(self, request):
+        return self._sees(request)
+
+    def has_view_permission(self, request, obj=None):
+        return self._sees(request)
+
+    def has_add_permission(self, request):
+        return self._sees(request)
+
+    def has_change_permission(self, request, obj=None):
+        return self._sees(request)
+
+    def has_delete_permission(self, request, obj=None):
+        return self._sees(request)
+
+
+def shekels(value) -> str:
+    if value is None:
+        return "-"
+    return f"{value:,.2f} ₪"
+
+
+# ---------------------------------------------------------------- קטגוריות
+
+class ChildCategoryInline(admin.TabularInline):
+    model = Category
+    fk_name = "parent"
+    extra = 0
+    fields = ("name", "order", "is_active", "notes")
+    verbose_name = "תת-קטגוריה"
+    verbose_name_plural = "תת-קטגוריות"
+
+
+@admin.register(Category)
+class CategoryAdmin(FinanceGated):
+    list_display = ("name", "side", "under", "children_count", "active")
+    list_filter = ("kind", "is_active")
+    search_fields = ("name", "notes")
+    inlines = [ChildCategoryInline]
+    fieldsets = (
+        (None, {
+            "fields": ("name", "kind", "parent", "order", "is_active", "notes"),
+            "description": "ביטוח רכב נרשם תחת «רכב». כל ביטוח אחר תחת "
+                           "«ביטוחים». יש שתי רמות בלבד.",
+        }),
+    )
+
+    def get_queryset(self, request):
+        return super().get_queryset(request).select_related("parent")
+
+    @admin.display(description="צד הדוח", ordering="kind")
+    def side(self, obj):
+        color = GREEN if obj.kind == Direction.INCOME else RED
+        return tag(obj.get_kind_display(), color)
+
+    @admin.display(description="תחת", ordering="parent__name")
+    def under(self, obj):
+        return obj.parent.name if obj.parent_id else tag("קטגוריה ראשית", GREY)
+
+    @admin.display(description="תת-קטגוריות")
+    def children_count(self, obj):
+        if obj.parent_id:
+            return "-"
+        return obj.children.filter(deleted_at__isnull=True).count()
+
+    @admin.display(description="פעילה", boolean=True, ordering="is_active")
+    def active(self, obj):
+        return obj.is_active
+
+
+# ------------------------------------------------------------ קבצי מקור
+
+@admin.register(SourceFile)
+class SourceFileAdmin(FinanceGated):
+    list_display = ("__str__", "state", "rows_read", "pending", "uploaded_by")
+    list_filter = ("kind", "status")
+    search_fields = ("original_name", "parse_notes")
+    readonly_fields = ("content_hash", "rows_read", "parse_notes", "uploaded_by")
+    fieldsets = (
+        ("הקובץ", {
+            "fields": ("kind", "upload", "original_name"),
+            "description": "סוג הקובץ אינו קישוט: חיוב מרוכז של חברת האשראי "
+                           "מופיע גם בעובר ושב וגם בפירוט הכרטיס. בלי הסוג, "
+                           "כל הוצאה בכרטיס הייתה נספרת פעמיים.",
+        }),
+        ("התקופה", {"fields": ("period_start", "period_end")}),
+        ("מה נקרא", {
+            "fields": ("status", "rows_read", "parse_notes", "content_hash",
+                       "uploaded_by"),
+        }),
+    )
+
+    @admin.display(description="מצב", ordering="status")
+    def state(self, obj):
+        colors = {
+            SourceStatus.UPLOADED: GREY,
+            SourceStatus.PARSED: AMBER,
+            SourceStatus.CONFIRMED: GREEN,
+            SourceStatus.FAILED: RED,
+        }
+        return tag(obj.get_status_display(), colors.get(obj.status, GREY))
+
+    @admin.display(description="ממתין לאישור")
+    def pending(self, obj):
+        count = obj.awaiting_confirmation
+        if not count:
+            return tag("הכל אושר", GREEN)
+        return tag(f"{count} שורות", AMBER, bold=True)
+
+
+# ---------------------------------------------------------------- תנועות
+
+@admin.register(Transaction)
+class TransactionAdmin(FinanceGated):
+    list_display = (
+        "occurred_on", "description", "merchant", "side", "sum_ils",
+        "category", "state",
+    )
+    list_filter = (
+        "direction", "is_confirmed", "is_excluded", "currency",
+        "category", "source_file__kind",
+    )
+    list_select_related = ("category", "source_file")
+    search_fields = ("description", "merchant", "reference", "notes")
+    date_hierarchy = "occurred_on"
+    autocomplete_fields = ("category",)
+    readonly_fields = ("source_file", "source_row", "rate_used", "rate_date")
+    actions = ["confirm_rows"]
+    fieldsets = (
+        ("התנועה", {
+            "fields": ("occurred_on", "description", "merchant", "reference",
+                       "direction"),
+        }),
+        ("הסכום", {
+            "fields": ("amount", "currency", "amount_ils", "rate_used",
+                       "rate_date", "balance_after"),
+            "description": "השער נשמר על התנועה ואינו מחושב מחדש. דוח של "
+                           "מאי ייראה היום בדיוק כפי שנראה במאי.",
+        }),
+        ("הסיווג", {"fields": ("category", "issuer_sector")}),
+        ("מצב", {
+            "fields": ("is_confirmed", "is_excluded", "excluded_reason", "notes"),
+            "description": "שורה שנקראה מקובץ נכנסת לדוח רק אחרי אישור.",
+        }),
+        ("המקור", {"fields": ("source_file", "source_row")}),
+    )
+
+    @admin.display(description="צד", ordering="direction")
+    def side(self, obj):
+        color = GREEN if obj.direction == Direction.INCOME else RED
+        return tag(obj.get_direction_display(), color)
+
+    @admin.display(description="בשקלים", ordering="amount_ils")
+    def sum_ils(self, obj):
+        text = shekels(obj.amount_ils)
+        if obj.currency != "ILS":
+            text = f"{text} ({obj.amount:,.2f} {obj.currency})"
+        return text
+
+    @admin.display(description="מצב")
+    def state(self, obj):
+        if obj.is_excluded:
+            return tag("מוחרגת", GREY)
+        if not obj.is_confirmed:
+            return tag("ממתינה לאישור", AMBER, bold=True)
+        if not obj.category_id:
+            return tag("אושרה, ללא סיווג", AMBER)
+        return tag("בדוח", GREEN)
+
+    @admin.action(description="אישור השורות שנבחרו, והכנסתן לדוח")
+    def confirm_rows(self, request, queryset):
+        updated = queryset.filter(is_confirmed=False).update(is_confirmed=True)
+        self.message_user(request, f"{updated} שורות אושרו ונכנסו לדוח.")
+
+
+# ------------------------------------------------------------- חשבוניות
+
+@admin.register(Invoice)
+class InvoiceAdmin(FinanceGated):
+    list_display = ("number", "client_name", "issued_on", "total", "payment")
+    list_filter = ("is_paid", "currency")
+    search_fields = ("number", "client_name", "notes")
+    date_hierarchy = "issued_on"
+    readonly_fields = ("transaction",)
+    fieldsets = (
+        ("החשבונית", {
+            "fields": ("number", "client_name", "issued_on", "due_on",
+                       "source_file"),
+        }),
+        ("הסכומים", {
+            "fields": ("amount_before_vat", "vat_amount", "amount_total",
+                       "currency"),
+            "description": "הסכום הכולל נבדק מול הסכום לפני מע\"מ ועוד המע\"מ.",
+        }),
+        ("התשלום", {
+            "fields": ("is_paid", "paid_on", "transaction", "notes"),
+            "description": "חשבונית שהופקה וטרם שולמה אינה מנפחת את הכנסות "
+                           "החודש.",
+        }),
+    )
+
+    @admin.display(description="סך הכל", ordering="amount_total")
+    def total(self, obj):
+        return shekels(obj.amount_total)
+
+    @admin.display(description="תשלום", ordering="is_paid")
+    def payment(self, obj):
+        if obj.is_paid:
+            return tag(f"שולמה {obj.paid_on:%d.%m.%y}", GREEN)
+        if obj.due_on:
+            return tag(f"לתשלום עד {obj.due_on:%d.%m.%y}", AMBER)
+        return tag("טרם שולמה", AMBER)
+
+
+# --------------------------------------------------------- שערי מטבע
+
+@admin.register(ExchangeRate)
+class ExchangeRateAdmin(FinanceGated):
+    list_display = ("rate_date", "currency", "rate", "fetched_from")
+    list_filter = ("currency",)
+    date_hierarchy = "rate_date"
+
+
+# ------------------------------------------------------- כללי סיווג
+
+@admin.register(ClassificationRule)
+class ClassificationRuleAdmin(FinanceGated):
+    list_display = ("pattern", "category", "hits", "is_active")
+    list_filter = ("is_active", "category")
+    search_fields = ("pattern",)
+    autocomplete_fields = ("category",)
+    fieldsets = (
+        (None, {
+            "fields": ("pattern", "category", "hits", "is_active"),
+            "description": "כלל נוצר מתיקון: מי שמסווג «פז» לדלק, מלמד את "
+                           "המערכת להציע זאת בפעם הבאה. ההצעה תמיד ניתנת "
+                           "לדחייה.",
+        }),
+    )
+    readonly_fields = ("hits",)
