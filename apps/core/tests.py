@@ -864,7 +864,19 @@ class NavigationGroupingTests(TestCase):
         page = self.client.get("/admin/").content.decode()
 
         self.assertIn("kollis-logo.svg", page)
-        self.assertIn("kollis-hero", page)
+        self.assertIn("kollis-welcome", page)
+
+    def test_the_home_page_does_not_repeat_the_menu_in_the_middle(self):
+        """
+        רשימת המסכים הופיעה גם באמצע וגם בסרגל.
+
+        שתי דרכים לאותו דבר מאריכות את המסך בלי להוסיף לו, ולכן
+        האמצע נשאר ללוגו בלבד והניווט נעשה מהסרגל.
+        """
+        page = self.client.get("/admin/").content.decode()
+        middle = page.split('id="nav-sidebar"')[0]
+
+        self.assertNotIn('id="content-main"', middle)
 
     def test_the_sidebar_is_present_on_the_home_page_too(self):
         """
