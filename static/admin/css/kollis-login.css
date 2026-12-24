@@ -1,0 +1,179 @@
+/* ==========================================================================
+   מסך ההתחברות.
+
+   הצבעים נלקחו מחומרי החברה: ירוק הזית ‎#334038‎ והקרם ‎#EFE8E1‎ הם
+   שני הצבעים שעליהם בנויים דפי המוצר, ולכן הם גם כאן.
+
+   הקובץ נטען רק במסך ההתחברות, ולכן אינו משפיע על שאר המערכת.
+   ========================================================================== */
+
+body.kollis-login {
+    margin: 0;
+    background: #334038;
+    color: #EFE8E1;
+    min-height: 100vh;
+}
+
+/* ממשק הניהול עוטף את התוכן בשכבות שמגבילות רוחב. כאן הן משוחררות. */
+body.kollis-login #container,
+body.kollis-login #content,
+body.kollis-login #content-main,
+body.kollis-login .main {
+    display: block;
+    width: auto;
+    max-width: none;
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    background: transparent;
+    border: 0;
+    box-shadow: none;
+}
+
+.kollis-login-page {
+    min-height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 24px;
+    box-sizing: border-box;
+
+    /* זוהר רך מאחורי הכרטיס, בגוון הקרם של המותג */
+    background:
+        radial-gradient(1100px 620px at 78% -8%, rgba(239, 232, 225, .10), transparent 62%),
+        radial-gradient(760px 520px at 8% 108%, rgba(239, 232, 225, .07), transparent 60%),
+        #334038;
+}
+
+.kollis-login-card {
+    width: min(920px, 100%);
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    border-radius: 18px;
+    overflow: hidden;
+    box-shadow: 0 30px 80px -40px rgba(0, 0, 0, .75);
+}
+
+/* ---------- הצד של המותג ---------- */
+
+.kollis-login-brand {
+    background: #2B3630;
+    padding: 56px 40px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 18px;
+    border-left: 1px solid rgba(239, 232, 225, .12);
+}
+
+.kollis-login-logo {
+    width: min(260px, 78%);
+    height: auto;
+    /*
+       קובץ הלוגו צבוע בירוק, והוא יושב כאן על רקע כהה. ההיפוך הופך
+       אותו ללבן נקי בלי להחזיק שני קבצים שעלולים להתפצל זה מזה.
+    */
+    filter: brightness(0) invert(1);
+    opacity: .96;
+}
+
+.kollis-login-tagline {
+    margin: 0;
+    font-size: 15px;
+    letter-spacing: .04em;
+    color: rgba(239, 232, 225, .72);
+}
+
+/* ---------- הצד של הטופס ---------- */
+
+.kollis-login-form {
+    background: #EFE8E1;
+    color: #263029;
+    padding: 56px 44px;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+}
+
+.kollis-login-form label {
+    display: block;
+    margin: 0 0 7px;
+    font-size: 13px;
+    font-weight: 600;
+    color: #4A5750;
+}
+
+.kollis-login-form input[type="text"],
+.kollis-login-form input[type="password"] {
+    width: 100%;
+    box-sizing: border-box;
+    margin: 0 0 20px;
+    padding: 12px 14px;
+    font-size: 15px;
+    font-family: inherit;
+    color: #263029;
+    background: #FFFFFF;
+    border: 1px solid #D6CEC3;
+    border-radius: 10px;
+    transition: border-color .15s ease, box-shadow .15s ease;
+}
+
+.kollis-login-form input[type="text"]:focus,
+.kollis-login-form input[type="password"]:focus {
+    outline: none;
+    border-color: #334038;
+    box-shadow: 0 0 0 3px rgba(51, 64, 56, .14);
+}
+
+.kollis-login-submit {
+    width: 100%;
+    padding: 13px 16px;
+    font-size: 15px;
+    font-weight: 600;
+    font-family: inherit;
+    color: #EFE8E1;
+    background: #334038;
+    border: 0;
+    border-radius: 10px;
+    cursor: pointer;
+    transition: background .15s ease, transform .05s ease;
+}
+
+.kollis-login-submit:hover { background: #3E4D43; }
+.kollis-login-submit:active { transform: translateY(1px); }
+
+.kollis-login-error {
+    margin: 0 0 20px;
+    padding: 11px 14px;
+    font-size: 14px;
+    color: #7A2E22;
+    background: #F6E3DF;
+    border: 1px solid #E3C3BC;
+    border-radius: 10px;
+}
+
+.kollis-login-note {
+    margin: 22px 0 0;
+    font-size: 12.5px;
+    line-height: 1.6;
+    color: #6F7A73;
+}
+
+/* ---------- מסך צר ---------- */
+
+@media (max-width: 760px) {
+    .kollis-login-card {
+        grid-template-columns: 1fr;
+    }
+
+    .kollis-login-brand {
+        padding: 40px 28px 32px;
+        border-left: 0;
+        border-bottom: 1px solid rgba(239, 232, 225, .12);
+    }
+
+    .kollis-login-form {
+        padding: 34px 26px 38px;
+    }
+}
