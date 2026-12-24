@@ -1121,3 +1121,68 @@ class DashboardPrintTests(TestCase):
                 for line in text.splitlines():
                     if "{#" in line:
                         self.assertIn("#}", line, f"הערה שנפתחה ולא נסגרה: {line}")
+
+
+class WhyTheReadingFailedTests(IngestFixture):
+    """
+    הכישלון צריך לומר מה לעשות.
+
+    «הקריאה נכשלה» בלי סיבה שולח את מי שהעלה לנחש. כל אחד מהמקרים
+    כאן נתקל במשתמש אמיתי, ולכל אחד יש פעולה אחרת לגמרי.
+    """
+
+    def raw(self, payload: bytes, kind=SourceKind.BANK):
+        upload = SimpleUploadedFile("probe.xlsx", payload)
+        return self.source(kind, upload)
+
+    def test_a_pdf_is_named_as_a_pdf(self):
+        with self.assertRaises(IngestError) as caught:
+            ingest(self.raw(b"%PDF-1.7\nnot a spreadsheet"))
+        self.assertIn("PDF", str(caught.exception))
+
+    def test_the_old_excel_format_says_how_to_convert_it(self):
+        payload = b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1" + b"\0" * 40
+        with self.assertRaises(IngestError) as caught:
+            ingest(self.raw(payload))
+        self.assertIn("xlsx", str(caught.exception))
+
+    def test_a_file_that_is_not_a_spreadsheet_at_all(self):
+        with self.assertRaises(IngestError) as caught:
+            ingest(self.raw("סתם טקסט".encode("utf-8")))
+        self.assertIn("אינו גיליון אקסל", str(caught.exception))
+
+    def test_a_vanished_file_explains_that_uploads_do_not_survive_a_deploy(self):
+        """
+        הדיסק של השרת נבנה מחדש בכל עדכון גרסה, והקובץ נעלם איתו.
+        זה המקרה שאירע בפועל, ובלי ההסבר הוא נראה כתקלה במערכת.
+        """
+        from pathlib import Path
+
+        source = self.source(SourceKind.BANK, self.bank_file([
+            ["10/02/2026", 55, "תחנת דלק", "", "ref-1", "", 300, "", 9700, ""],
+        ]))
+        Path(source.upload.path).unlink()
+
+        with self.assertRaises(IngestError) as caught:
+            ingest(source)
+        message = str(caught.exception)
+        self.assertIn("אינו נמצא בשרת", message)
+        self.assertIn("להעלות אותו מחדש", message)
+
+    def test_the_wrong_kind_points_at_the_field_to_change(self):
+        """קובץ כרטיס שסומן כעובר ושב: שינוי שדה אחד, לא קובץ אחר."""
+        source = self.source(SourceKind.BANK, self.card_file([
+            ["01/05/2026", "ספק כלשהו", 120, 120, "רגילה", "שירותים", ""],
+        ]))
+        with self.assertRaises(IngestError) as caught:
+            ingest(source)
+        self.assertIn("סוג הקובץ", str(caught.exception))
+
+    def test_an_unreadable_bank_file_still_says_which_columns_are_missing(self):
+        """כשהקובץ אינו דומה לאף אחד מהשניים, ההודעה המקורית נשמרת."""
+        source = self.source(SourceKind.BANK, SimpleUploadedFile(
+            "odd.xlsx", workbook_bytes(0, ["עמודה א", "עמודה ב"], [[1, 2]]),
+        ))
+        with self.assertRaises(IngestError) as caught:
+            ingest(source)
+        self.assertIn("שורת כותרות", str(caught.exception))
