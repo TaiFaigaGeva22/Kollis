@@ -11,10 +11,12 @@
 """
 
 from django.contrib import admin, messages
+from django.template.response import TemplateResponse
 from django.utils.html import format_html
 
 from apps.core.admin_utils import AMBER, GREEN, GREY, RED, tag
 
+from . import classify
 from .models import (
     Category,
     ClassificationRule,
@@ -66,6 +68,36 @@ class HiddenFromTheMenu:
 
     def get_model_perms(self, request):
         return {}
+
+
+def category_tree() -> list[dict]:
+    """
+    הקטגוריות כעץ, לתפריט הבחירה.
+
+    מיון במסד לפי ‎parent__order‎ היה מציב את כל הקטגוריות הראשיות
+    ראשונות ואת כל תתי-הקטגוריות אחריהן, כי לראשית אין הורה. העץ
+    נבנה כאן, כדי שכל תת-קטגוריה תופיע תחת שלה.
+
+    ההוצאות קודמות: הן רוב השורות שמסווגים.
+    """
+    active = Category.objects.filter(is_active=True, deleted_at__isnull=True)
+    roots = [c for c in active if c.parent_id is None]
+    roots.sort(key=lambda c: (c.kind != Direction.EXPENSE, c.order, c.name))
+
+    children: dict[int, list[Category]] = {}
+    for category in active:
+        if category.parent_id:
+            children.setdefault(category.parent_id, []).append(category)
+
+    return [
+        {
+            "root": root,
+            "children": sorted(
+                children.get(root.pk, []), key=lambda c: (c.order, c.name),
+            ),
+        }
+        for root in roots
+    ]
 
 
 def shekels(value) -> str:
@@ -251,7 +283,7 @@ class TransactionAdmin(FinanceGated):
     date_hierarchy = "occurred_on"
     autocomplete_fields = ("category",)
     readonly_fields = ("source_file", "source_row", "rate_used", "rate_date")
-    actions = ["confirm_rows"]
+    actions = ["classify_rows", "apply_learned_rules", "confirm_rows"]
     fieldsets = (
         ("התנועה", {
             "fields": ("occurred_on", "description", "merchant", "reference",
@@ -297,6 +329,86 @@ class TransactionAdmin(FinanceGated):
     def confirm_rows(self, request, queryset):
         updated = queryset.filter(is_confirmed=False).update(is_confirmed=True)
         self.message_user(request, f"{updated} שורות אושרו ונכנסו לדוח.")
+
+    # -- סיווג ---------------------------------------------------
+
+    def save_model(self, request, obj, form, change):
+        """
+        סיווג שנקבע ביד נלמד מיד.
+
+        בלי זה היה צריך לסווג את «פז» מחדש בכל חודש. הלמידה קורית
+        בשקט ומדווחת בהודעה, כדי שיהיה ברור שהמערכת זוכרת.
+        """
+        super().save_model(request, obj, form, change)
+
+        if obj.category_id and "category" in getattr(form, "changed_data", []):
+            rule = classify.learn(obj, obj.category)
+            if rule:
+                self.message_user(
+                    request,
+                    f"נלמד: כל תנועה שבה מופיע «{rule.pattern}» תסווג "
+                    f"מעתה ל«{rule.category}».",
+                )
+
+    @admin.action(description="סיווג השורות שנבחרו לקטגוריה אחת")
+    def classify_rows(self, request, queryset):
+        """
+        מסווג הרבה שורות בבת אחת, ולומד מהן אם ביקשו.
+
+        מסך ביניים ולא בחירה בשורת הפעולות: הפעולה צריכה לקבל שני
+        פרטים - לאיזו קטגוריה, והאם לזכור - ושורת הפעולות מקבלת רק
+        אחד.
+        """
+        selected = request.POST.getlist(admin.helpers.ACTION_CHECKBOX_NAME)
+
+        if "apply" in request.POST:
+            category = Category.objects.filter(
+                pk=request.POST.get("category") or 0
+            ).first()
+            if category is None:
+                self.message_user(
+                    request, "לא נבחרה קטגוריה.", level=messages.ERROR,
+                )
+                return None
+
+            remember = bool(request.POST.get("remember"))
+            learned = set()
+            for transaction in queryset:
+                transaction.category = category
+                transaction.save(update_fields=["category"])
+                if remember:
+                    rule = classify.learn(transaction, category)
+                    if rule:
+                        learned.add(rule.pattern)
+
+            note = f"{queryset.count()} שורות סווגו ל«{category}»."
+            if learned:
+                note += f" נלמדו {len(learned)} סימני היכר לפעם הבאה."
+            self.message_user(request, note)
+            return None
+
+        return TemplateResponse(request, "admin/finance/classify.html", {
+            **self.admin_site.each_context(request),
+            "title": "סיווג השורות שנבחרו",
+            "queryset": queryset,
+            "count": queryset.count(),
+            "groups": category_tree(),
+            "selected": selected,
+            "action_checkbox_name": admin.helpers.ACTION_CHECKBOX_NAME,
+        })
+
+    @admin.action(description="סיווג אוטומטי לפי מה שהמערכת למדה")
+    def apply_learned_rules(self, request, queryset):
+        classified = classify.apply_rules(queryset)
+        if classified:
+            self.message_user(request, f"{classified} שורות סווגו לפי כללים שנלמדו.")
+        else:
+            self.message_user(
+                request,
+                "אף שורה לא סווגה. או שכולן כבר מסווגות, או שעדיין אין "
+                "כללים - כלל נולד מסיווג ראשון שנעשה ביד.",
+                level=messages.WARNING,
+            )
 
 
 # ------------------------------------------------------------- חשבוניות
