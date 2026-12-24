@@ -842,12 +842,27 @@ class NavigationGroupingTests(TestCase):
             for app in original for model in app["models"]
         } - HIDDEN
 
+        # הדשבורד אינו טבלה ולכן אינו חלק מהספירה: הוא נוסף לתפריט ידנית.
         listed = {
             model["admin_url"]
             for section in self._sections() for model in section["models"]
+            if model["object_name"] != "FinanceDashboard"
         }
 
         self.assertEqual(len(listed), len(expected))
+
+    def test_the_dashboard_sits_at_the_top_of_the_finance_section(self):
+        """
+        הדשבורד הוא המסך שנכנסים אליו, ולכן הוא ראשון - לא אחרי
+        שש טבלאות שאיש אינו פותח ביום רגיל.
+        """
+        self.admin.can_view_finance = True
+        self.admin.save(update_fields=["can_view_finance"])
+
+        finance = next(s for s in self._sections() if s["name"] == "כספים")
+
+        self.assertEqual(finance["models"][0]["name"], "דשבורד")
+        self.assertEqual(finance["models"][0]["admin_url"], "/finance/")
 
     def test_the_finance_area_is_absent_for_someone_without_the_flag(self):
         plain = User.objects.create_superuser(

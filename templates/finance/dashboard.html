@@ -1,0 +1,204 @@
+{% extends "finance/base.html" %}
+{% load static money %}
+
+{% comment %}
+הדשבורד.
+
+הסדר כאן הוא סדר השאלות: קודם «כמה נכנס וכמה יצא», אחר כך «לאן
+הכסף הלך», ואז «איך זה נראה לאורך זמן». הפירוט נמצא בכל שורה, במרחק
+לחיצה אחת.
+{% endcomment %}
+
+{% block content %}
+
+{% if not printing %}
+<div class="fin-period">
+  {% for key, name in presets.items %}
+    <a class="fin-pill {% if period.preset == key %}is-on{% endif %}"
+       href="?preset={{ key }}">{{ name }}</a>
+  {% endfor %}
+
+  <form method="get">
+    <input type="date" name="from" value="{{ period.start|date:'Y-m-d' }}" aria-label="מתאריך">
+    <input type="date" name="to" value="{{ period.end|date:'Y-m-d' }}" aria-label="עד תאריך">
+    <button type="submit">הצגה</button>
+    <a class="fin-print" href="{% url 'finance:dashboard_pdf' %}?from={{ period.start|date:'Y-m-d' }}&to={{ period.end|date:'Y-m-d' }}">הדפסה ל-PDF</a>
+  </form>
+</div>
+{% endif %}
+
+{% if waiting %}
+  <p class="fin-notice">
+    {{ waiting }} תנועות נקראו מקבצים וממתינות לאישור. הן אינן נכללות
+    במספרים שלמטה. <a href="/admin/finance/transaction/?is_confirmed__exact=0">מעבר לאישור</a>
+  </p>
+{% endif %}
+
+<div class="fin-kpis">
+  <div class="fin-kpi fin-income">
+    <h3>הכנסות</h3>
+    <div class="fin-figure">{{ totals.income|shekels }} ₪</div>
+    <small>{{ period_label }}</small>
+  </div>
+
+  <div class="fin-kpi fin-expense">
+    <h3>הוצאות</h3>
+    <div class="fin-figure">{{ totals.expense|shekels }} ₪</div>
+    <small>{{ period_label }}</small>
+  </div>
+
+  <div class="fin-kpi {% if totals.profit < 0 %}fin-loss{% else %}fin-profit{% endif %}">
+    {% comment %}
+      בהפסד מוצג הסכום בלי הסימן: המילה «הפסד» כבר אומרת אותו, ו«הפסד
+      של מינוס 8,699» נקרא כאילו הרווחנו.
+    {% endcomment %}
+    <h3>{% if totals.profit < 0 %}הפסד{% else %}רווח{% endif %}</h3>
+    <div class="fin-figure">
+      {% if totals.profit < 0 %}{{ totals.profit|shekels_abs }}{% else %}{{ totals.profit|shekels }}{% endif %} ₪
+    </div>
+    <small>הכנסות פחות הוצאות</small>
+  </div>
+
+  <div class="fin-kpi fin-profit">
+    <h3>שיעור הרווח</h3>
+    <div class="fin-figure">{{ totals.margin }}%</div>
+    <small>מתוך ההכנסות</small>
+  </div>
+</div>
+
+<div class="fin-grid fin-grid-2">
+  <section class="fin-card">
+    <h2>לאן הכסף הולך</h2>
+    <div class="fin-card-body fin-donut">
+      {{ donut }}
+      <ul class="fin-legend">
+        {% for item in legend %}
+          <li>
+            <span class="fin-dot" style="background: {{ item.color }}"></span>
+            <span class="fin-legend-name">
+              {% if item.slice.category_id %}
+                <a href="{% url 'finance:category' item.slice.category_id %}?from={{ period.start|date:'Y-m-d' }}&to={{ period.end|date:'Y-m-d' }}">{{ item.slice.name }}</a>
+              {% else %}
+                <a href="{% url 'finance:unclassified' %}?from={{ period.start|date:'Y-m-d' }}&to={{ period.end|date:'Y-m-d' }}">{{ item.slice.name }}</a>
+              {% endif %}
+              <span class="fin-legend-share">{{ item.slice.share }}%</span>
+            </span>
+            <span class="fin-legend-sum">{{ item.slice.amount|shekels }} ₪</span>
+          </li>
+        {% empty %}
+          <li class="fin-empty">אין הוצאות מאושרות בתקופה הזו.</li>
+        {% endfor %}
+      </ul>
+    </div>
+  </section>
+
+  <section class="fin-card">
+    <h2>הכנסות מול הוצאות, והרווח המצטבר</h2>
+    <div class="fin-card-body">{{ bars }}</div>
+  </section>
+</div>
+
+<section class="fin-card" style="margin-bottom: 16px">
+  <h2>דוח רווח והפסד · {{ period_label }}</h2>
+  <table class="fin-pnl">
+    <thead>
+      <tr><th>סעיף</th><th>סכום</th></tr>
+    </thead>
+    <tbody>
+      <tr class="fin-section"><td>הכנסות</td><td>{{ report.income|shekels }} ₪</td></tr>
+      {% for line in report.income_lines %}
+        <tr><td>{{ line.name }}</td><td>{{ line.amount|shekels }} ₪</td></tr>
+        {% for child in line.children %}
+          <tr class="fin-child"><td>{{ child.name }}</td><td>{{ child.amount|shekels }} ₪</td></tr>
+        {% endfor %}
+      {% empty %}
+        <tr><td colspan="2" class="fin-empty">לא נרשמו הכנסות בתקופה הזו.</td></tr>
+      {% endfor %}
+
+      <tr class="fin-section"><td>הוצאות</td><td>{{ report.expense|shekels }} ₪</td></tr>
+      {% for line in report.expense_lines %}
+        <tr>
+          <td>
+            {% if line.category_id %}
+              <a href="{% url 'finance:category' line.category_id %}?from={{ period.start|date:'Y-m-d' }}&to={{ period.end|date:'Y-m-d' }}">{{ line.name }}</a>
+            {% else %}
+              <a href="{% url 'finance:unclassified' %}?from={{ period.start|date:'Y-m-d' }}&to={{ period.end|date:'Y-m-d' }}">{{ line.name }}</a>
+            {% endif %}
+          </td>
+          <td>{{ line.amount|shekels }} ₪</td>
+        </tr>
+        {% for child in line.children %}
+          <tr class="fin-child"><td>{{ child.name }}</td><td>{{ child.amount|shekels }} ₪</td></tr>
+        {% endfor %}
+      {% empty %}
+        <tr><td colspan="2" class="fin-empty">לא נרשמו הוצאות בתקופה הזו.</td></tr>
+      {% endfor %}
+
+      <tr class="fin-bottom">
+        <td>{% if report.profit < 0 %}הפסד{% else %}רווח{% endif %}</td>
+        <td>{% if report.profit < 0 %}{{ report.profit|shekels_abs }}{% else %}{{ report.profit|shekels }}{% endif %} ₪</td>
+      </tr>
+    </tbody>
+  </table>
+</section>
+
+<section class="fin-card" style="margin-bottom: 16px">
+  <h2>היתרה בחשבון</h2>
+  <div class="fin-card-body">{{ balance_chart }}</div>
+</section>
+
+<div class="fin-grid fin-grid-half">
+  <section class="fin-card">
+    <h2>חיובים שחוזרים כל חודש</h2>
+    {% if recurring %}
+      <ul class="fin-list">
+        {% for item in recurring %}
+          <li>
+            <b>{{ item.merchant }}</b>
+            <span>{{ item.typical|shekels }} ₪ בחודש · הופיע ב-{{ item.months }} חודשים
+              · כ-{{ item.yearly|shekels }} ₪ בשנה</span>
+          </li>
+        {% endfor %}
+      </ul>
+    {% else %}
+      <p class="fin-empty">
+        חיוב נחשב חוזר אחרי שהופיע בשלושה חודשים שונים. עם תקופה ארוכה
+        יותר הרשימה תתמלא.
+      </p>
+    {% endif %}
+  </section>
+
+  <section class="fin-card">
+    <h2>דברים ששווה להסתכל עליהם</h2>
+    {% if anomalies %}
+      <ul class="fin-list">
+        {% for item in anomalies %}
+          <li><b>{{ item.headline }}</b><span>{{ item.detail }}</span></li>
+        {% endfor %}
+      </ul>
+    {% else %}
+      <p class="fin-empty">לא נמצאו חריגות בתקופה הזו.</p>
+    {% endif %}
+  </section>
+</div>
+
+{% if comparison|length > 1 %}
+  <section class="fin-card" style="margin-top: 16px">
+    <h2>אותו חודש בשנים קודמות</h2>
+    <table class="fin-pnl">
+      <thead><tr><th>תקופה</th><th>הכנסות</th><th>הוצאות</th><th>רווח</th></tr></thead>
+      <tbody>
+        {% for row in comparison %}
+          <tr>
+            <td>{{ row.label }}</td>
+            <td>{{ row.totals.income|shekels }} ₪</td>
+            <td>{{ row.totals.expense|shekels }} ₪</td>
+            <td>{{ row.totals.profit|shekels }} ₪</td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </section>
+{% endif %}
+
+{% endblock %}

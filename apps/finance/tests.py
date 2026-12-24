@@ -620,3 +620,504 @@ class UnsupportedKindTests(IngestFixture):
         with self.assertRaises(IngestError) as caught:
             ingest(source)
         self.assertIn("עובר ושב", str(caught.exception))
+
+
+# ------------------------------------------------------- הדשבורד
+
+from apps.core.pdf import static_data_uri  # noqa: E402
+from apps.finance import rates as rates_module  # noqa: E402
+from apps.finance import reporting  # noqa: E402
+
+
+def expense(day: date, amount: str, category=None, **kw):
+    base = dict(
+        occurred_on=day, description=kw.pop("description", "הוצאה"),
+        direction=Direction.EXPENSE, amount=Decimal(amount),
+        amount_ils=Decimal(amount), category=category, is_confirmed=True,
+    )
+    base.update(kw)
+    return Transaction.objects.create(**base)
+
+
+def income(day: date, amount: str, category=None, **kw):
+    base = dict(
+        occurred_on=day, description=kw.pop("description", "הכנסה"),
+        direction=Direction.INCOME, amount=Decimal(amount),
+        amount_ils=Decimal(amount), category=category, is_confirmed=True,
+    )
+    base.update(kw)
+    return Transaction.objects.create(**base)
+
+
+class WhatCountsInTheReportTests(TestCase):
+    """
+    הכלל שעליו נשען כל מספר בדשבורד.
+
+    אם שורה שלא אושרה הייתה נספרת, כל הדוח היה משקר - ודווקא בשקט,
+    כי המספר עדיין נראה סביר.
+    """
+
+    def setUp(self):
+        self.fuel = Category.objects.get(name="דלק")
+
+    def test_only_confirmed_unexcluded_rows_are_counted(self):
+        expense(date(2026, 5, 3), "100", self.fuel)
+        expense(date(2026, 5, 4), "200", self.fuel, is_confirmed=False)
+        expense(date(2026, 5, 5), "400", self.fuel,
+                is_excluded=True, excluded_reason="חיוב מרוכז")
+
+        figures = reporting.totals(date(2026, 5, 1), date(2026, 5, 31))
+
+        self.assertEqual(figures.expense, Decimal("100"))
+
+    def test_a_deleted_row_leaves_the_report(self):
+        row = expense(date(2026, 5, 3), "100", self.fuel)
+        row.delete()
+
+        figures = reporting.totals(date(2026, 5, 1), date(2026, 5, 31))
+
+        self.assertEqual(figures.expense, ZERO_DEC)
+
+    def test_rows_outside_the_period_are_not_counted(self):
+        expense(date(2026, 4, 30), "100", self.fuel)
+        expense(date(2026, 6, 1), "100", self.fuel)
+
+        figures = reporting.totals(date(2026, 5, 1), date(2026, 5, 31))
+
+        self.assertEqual(figures.expense, ZERO_DEC)
+
+    def test_profit_and_margin(self):
+        income(date(2026, 5, 2), "1000")
+        expense(date(2026, 5, 3), "250", self.fuel)
+
+        figures = reporting.totals(date(2026, 5, 1), date(2026, 5, 31))
+
+        self.assertEqual(figures.profit, Decimal("750"))
+        self.assertEqual(figures.margin, Decimal("75.0"))
+
+    def test_margin_without_income_is_zero_and_not_an_error(self):
+        expense(date(2026, 5, 3), "250", self.fuel)
+
+        self.assertEqual(
+            reporting.totals(date(2026, 5, 1), date(2026, 5, 31)).margin, ZERO_DEC,
+        )
+
+
+ZERO_DEC = Decimal("0.00")
+
+
+class BreakdownTests(TestCase):
+    """הפילוח מראה חמש קבוצות, ולא עשרים תת-קטגוריות."""
+
+    def setUp(self):
+        self.fuel = Category.objects.get(name="דלק")
+        self.insurance = Category.objects.get(name="ביטוח רכב")
+        self.salary = Category.objects.get(name="שכר מדריכים")
+
+    def test_subcategories_are_counted_under_their_parent(self):
+        expense(date(2026, 5, 2), "300", self.fuel)
+        expense(date(2026, 5, 3), "700", self.insurance)
+
+        slices = reporting.expense_breakdown(date(2026, 5, 1), date(2026, 5, 31))
+
+        self.assertEqual([s.name for s in slices], ["רכב"])
+        self.assertEqual(slices[0].amount, Decimal("1000"))
+
+    def test_unclassified_money_is_shown_and_not_dropped(self):
+        """
+        תנועה שלא סווגה חייבת להופיע.
+
+        אחרת הסכום בפילוח קטן מההוצאות שבסיכום, ואיש לא יידע למה.
+        """
+        expense(date(2026, 5, 2), "300", self.fuel)
+        expense(date(2026, 5, 3), "200", None)
+
+        slices = reporting.expense_breakdown(date(2026, 5, 1), date(2026, 5, 31))
+        names = [s.name for s in slices]
+
+        self.assertIn("ללא סיווג", names)
+        self.assertEqual(sum(s.amount for s in slices), Decimal("500"))
+
+    def test_the_slices_are_ordered_from_largest(self):
+        expense(date(2026, 5, 2), "300", self.fuel)
+        expense(date(2026, 5, 3), "900", self.salary)
+
+        slices = reporting.expense_breakdown(date(2026, 5, 1), date(2026, 5, 31))
+
+        self.assertEqual([s.name for s in slices], ["מדריכים", "רכב"])
+
+    def test_the_shares_add_up_to_a_hundred(self):
+        expense(date(2026, 5, 2), "250", self.fuel)
+        expense(date(2026, 5, 3), "750", self.salary)
+
+        slices = reporting.expense_breakdown(date(2026, 5, 1), date(2026, 5, 31))
+
+        self.assertEqual(sum(s.share for s in slices), Decimal("100.0"))
+
+
+class MonthlySeriesTests(TestCase):
+    """חודש ריק אינו מדולג."""
+
+    def test_a_month_without_movement_appears_as_zero(self):
+        """
+        דילוג היה מצמיד שני חודשים רחוקים בגרף, והמגמה שמשתמעת
+        מהצמדה כזו פשוט אינה נכונה.
+        """
+        income(date(2026, 1, 5), "1000")
+        income(date(2026, 3, 5), "1000")
+
+        points = reporting.monthly_series(date(2026, 1, 1), date(2026, 3, 31))
+
+        self.assertEqual(len(points), 3)
+        self.assertEqual(points[1].income, ZERO_DEC)
+
+    def test_the_series_crosses_a_year_boundary(self):
+        points = reporting.monthly_series(date(2025, 11, 1), date(2026, 2, 28))
+
+        self.assertEqual(
+            [(p.month.year, p.month.month) for p in points],
+            [(2025, 11), (2025, 12), (2026, 1), (2026, 2)],
+        )
+
+    def test_the_cumulative_line_adds_up_month_by_month(self):
+        income(date(2026, 1, 5), "1000")
+        income(date(2026, 2, 5), "500")
+        expense(date(2026, 2, 6), "200")
+
+        points = reporting.monthly_series(date(2026, 1, 1), date(2026, 2, 28))
+        running = reporting.cumulative_profit(points)
+
+        self.assertEqual(running, [Decimal("1000"), Decimal("1300")])
+
+
+class RecurringTests(TestCase):
+    """מנוי מזוהה מהתנהגות, בלי רשימת ספקים לתחזק."""
+
+    def test_three_different_months_make_it_recurring(self):
+        for month in (1, 2, 3):
+            expense(date(2026, month, 10), "90", merchant="שירות ענן")
+
+        found = reporting.recurring_charges(date(2026, 1, 1), date(2026, 3, 31))
+
+        self.assertEqual([r.merchant for r in found], ["שירות ענן"])
+        self.assertEqual(found[0].yearly, Decimal("1080.00"))
+
+    def test_two_months_are_not_enough(self):
+        for month in (1, 2):
+            expense(date(2026, month, 10), "90", merchant="שירות ענן")
+
+        self.assertEqual(
+            reporting.recurring_charges(date(2026, 1, 1), date(2026, 3, 31)), [],
+        )
+
+    def test_three_charges_in_one_month_are_not_a_subscription(self):
+        """שלוש קניות באותו חודש אינן מנוי. מה שסופרים זה חודשים."""
+        for day in (3, 10, 20):
+            expense(date(2026, 1, day), "90", merchant="חנות")
+
+        self.assertEqual(
+            reporting.recurring_charges(date(2026, 1, 1), date(2026, 3, 31)), [],
+        )
+
+    def test_one_odd_charge_does_not_distort_the_typical_amount(self):
+        """הסכום האופייני הוא החציון, ולכן חיוב חריג אחד אינו מזיז אותו."""
+        for month in (1, 2, 3):
+            expense(date(2026, month, 10), "90", merchant="שירות ענן")
+        expense(date(2026, 4, 10), "9000", merchant="שירות ענן")
+
+        found = reporting.recurring_charges(date(2026, 1, 1), date(2026, 4, 30))
+
+        self.assertEqual(found[0].typical, Decimal("90.00"))
+
+
+class AnomalyTests(TestCase):
+    """סימון, לא חסימה."""
+
+    def setUp(self):
+        self.fuel = Category.objects.get(name="דלק")
+
+    def test_a_category_that_jumped_is_flagged(self):
+        for month in (1, 2, 3):
+            expense(date(2026, month, 10), "100", self.fuel)
+        expense(date(2026, 4, 10), "900", self.fuel)
+
+        found = reporting.anomalies(date(2026, 4, 1), date(2026, 4, 30))
+
+        self.assertTrue(any(a.kind == "category" for a in found))
+
+    def test_a_steady_category_is_not_flagged(self):
+        for month in (1, 2, 3, 4):
+            expense(date(2026, month, 10), "100", self.fuel)
+
+        found = reporting.anomalies(date(2026, 4, 1), date(2026, 4, 30))
+
+        self.assertFalse(any(a.kind == "category" for a in found))
+
+    def test_a_brand_new_merchant_is_flagged(self):
+        expense(date(2026, 1, 10), "100", self.fuel, merchant="ספק ותיק")
+        expense(date(2026, 4, 10), "100", self.fuel, merchant="ספק חדש")
+
+        found = reporting.anomalies(date(2026, 4, 1), date(2026, 4, 30))
+
+        self.assertTrue(
+            any(a.kind == "merchant" and "ספק חדש" in a.headline for a in found)
+        )
+
+    def test_nothing_is_flagged_without_history(self):
+        """חודש ראשון במערכת אינו חריג מכלום."""
+        expense(date(2026, 4, 10), "5000", self.fuel, merchant="ספק")
+
+        self.assertEqual(reporting.anomalies(date(2026, 4, 1), date(2026, 4, 30)), [])
+
+
+class DashboardAccessTests(TestCase):
+    """אותו שער כמו במסכי הניהול, גם כאן."""
+
+    def setUp(self):
+        self.outsider = User.objects.create_superuser(
+            username="boss2", password="a-long-test-password",
+        )
+        self.owner = User.objects.create_user(
+            username="finance2", password="a-long-test-password",
+            is_staff=True, can_view_finance=True,
+        )
+
+    def test_a_stranger_is_sent_to_the_login_screen(self):
+        answer = self.client.get("/finance/")
+
+        self.assertEqual(answer.status_code, 302)
+        self.assertIn("/admin/login/", answer["Location"])
+
+    def test_a_superuser_without_the_flag_is_refused(self):
+        self.client.force_login(self.outsider)
+
+        for url in ["/finance/", "/finance/unclassified/", "/finance/pdf/"]:
+            with self.subTest(url=url):
+                self.assertEqual(self.client.get(url).status_code, 403)
+
+    def test_the_area_owner_opens_the_dashboard(self):
+        self.client.force_login(self.owner)
+
+        self.assertEqual(self.client.get("/finance/").status_code, 200)
+
+
+class DashboardPageTests(TestCase):
+    """מה שמופיע על המסך."""
+
+    def setUp(self):
+        self.owner = User.objects.create_user(
+            username="finance3", password="a-long-test-password",
+            is_staff=True, can_view_finance=True,
+        )
+        self.client.force_login(self.owner)
+        self.fuel = Category.objects.get(name="דלק")
+
+    def test_the_numbers_carry_a_thousands_separator(self):
+        """דוח כספי בלי מפריד אלפים קשה לקריאה."""
+        income(date(2026, 5, 2), "248500")
+
+        page = self.client.get("/finance/?from=2026-05-01&to=2026-05-31")
+
+        self.assertContains(page, "248,500")
+
+    def test_rows_waiting_for_approval_are_announced(self):
+        """
+        שורה שלא אושרה אינה בדוח, ולכן חייבים לומר שהיא קיימת -
+        אחרת המספר ייראה נמוך בלי סיבה נראית לעין.
+        """
+        expense(date(2026, 5, 2), "500", self.fuel, is_confirmed=False)
+
+        page = self.client.get("/finance/?from=2026-05-01&to=2026-05-31")
+
+        self.assertContains(page, "ממתינות לאישור")
+
+    def test_a_loss_is_shown_without_a_minus_sign_in_the_summary(self):
+        """
+        בכרטיס הסיכום ובשורה התחתונה המילה «הפסד» כבר אומרת את
+        הכיוון, ולכן הסכום מוצג בלעדיו.
+
+        בגרף המצטבר הסימן כן נשאר: קו שיורד מתחת לאפס הוא בדיוק מה
+        שצריך לראות שם.
+        """
+        expense(date(2026, 5, 2), "8699", self.fuel)
+
+        page = self.client.get("/finance/?from=2026-05-01&to=2026-05-31")
+        body = page.content.decode()
+        summary = body.split('class="fin-grid')[0]
+
+        self.assertIn("הפסד", summary)
+        self.assertIn("8,699", summary)
+        self.assertNotIn("-8,699", summary)
+
+    def test_a_broken_date_in_the_address_falls_back_instead_of_failing(self):
+        """כתובת שהועתקה חלקית לא תפיל את הדוח."""
+        self.assertEqual(self.client.get("/finance/?from=nonsense").status_code, 200)
+
+
+class DrillDownTests(TestCase):
+    """הקלוזאפ: מה בדיוק היה בקטגוריה."""
+
+    def setUp(self):
+        self.owner = User.objects.create_user(
+            username="finance4", password="a-long-test-password",
+            is_staff=True, can_view_finance=True,
+        )
+        self.client.force_login(self.owner)
+        self.car = Category.objects.get(name="רכב", parent__isnull=True)
+        self.fuel = Category.objects.get(name="דלק")
+        self.salary = Category.objects.get(name="שכר מדריכים")
+
+    def test_it_shows_the_rows_of_that_category_and_its_children(self):
+        expense(date(2026, 5, 2), "300", self.fuel, description="תדלוק")
+        expense(date(2026, 5, 3), "900", self.salary, description="משכורת")
+
+        page = self.client.get(
+            f"/finance/category/{self.car.pk}/?from=2026-05-01&to=2026-05-31"
+        )
+
+        self.assertContains(page, "תדלוק")
+        self.assertNotContains(page, "משכורת")
+
+    def test_it_respects_the_period(self):
+        expense(date(2026, 4, 2), "300", self.fuel, description="חודש קודם")
+
+        page = self.client.get(
+            f"/finance/category/{self.car.pk}/?from=2026-05-01&to=2026-05-31"
+        )
+
+        self.assertNotContains(page, "חודש קודם")
+
+    def test_a_subcategory_cannot_be_opened_as_a_main_one(self):
+        answer = self.client.get(f"/finance/category/{self.fuel.pk}/")
+
+        self.assertEqual(answer.status_code, 404)
+
+    def test_the_unclassified_screen_lists_what_has_no_category(self):
+        expense(date(2026, 5, 2), "300", None, description="משהו")
+
+        page = self.client.get("/finance/unclassified/?from=2026-05-01&to=2026-05-31")
+
+        self.assertContains(page, "משהו")
+
+
+class ExchangeRateServiceTests(TestCase):
+    """שערי בנק ישראל, כולל מה שקורה כשהשירות אינו עונה."""
+
+    PAYLOAD = {
+        "exchangeRates": [
+            {"key": "USD", "currentExchangeRate": 3.62, "unit": 1,
+             "lastUpdate": "2026-05-14T00:00:00"},
+            {"key": "EUR", "currentExchangeRate": 3.94, "unit": 1,
+             "lastUpdate": "2026-05-14T00:00:00"},
+            {"key": "JPY", "currentExchangeRate": 2.40, "unit": 100,
+             "lastUpdate": "2026-05-14T00:00:00"},
+        ]
+    }
+
+    def test_only_the_currencies_in_use_are_kept(self):
+        found = rates_module._parse(self.PAYLOAD)
+
+        self.assertEqual(set(found), {"USD", "EUR"})
+
+    def test_the_rate_is_divided_by_the_unit(self):
+        """שער מצוטט לפעמים למאה יחידות, ואז הוא גדול פי מאה."""
+        payload = {"exchangeRates": [
+            {"key": "USD", "currentExchangeRate": 362.0, "unit": 100,
+             "lastUpdate": "2026-05-14T00:00:00"},
+        ]}
+
+        self.assertEqual(rates_module._parse(payload)["USD"][0], Decimal("3.6200"))
+
+    def test_an_unknown_shape_is_refused_rather_than_guessed(self):
+        with self.assertRaises(rates_module.RatesUnavailable):
+            rates_module._parse({"something": "else"})
+
+    def test_storing_is_repeatable(self):
+        rates_module.store(rates_module._parse(self.PAYLOAD))
+        rates_module.store(rates_module._parse(self.PAYLOAD))
+
+        self.assertEqual(ExchangeRate.objects.count(), 2)
+
+    def test_a_network_failure_leaves_the_last_known_rate(self):
+        """
+        הדשבורד אינו נשבר כששירות חיצוני למטה. הוא מציג את השער
+        האחרון ואומר מאיזה תאריך הוא.
+        """
+        ExchangeRate.objects.create(
+            currency="USD", rate_date=date(2026, 1, 1), rate=Decimal("3.5"),
+        )
+
+        def explode():
+            raise rates_module.RatesUnavailable("אין רשת")
+
+        original = rates_module.fetch
+        rates_module.fetch = explode
+        try:
+            known = rates_module.refresh_if_stale()
+        finally:
+            rates_module.fetch = original
+
+        self.assertEqual(len(known), 1)
+        self.assertEqual(known[0].rate, Decimal("3.5"))
+
+
+class DashboardPrintTests(TestCase):
+    """הדשבורד כקובץ, לישיבה או לתיק."""
+
+    def setUp(self):
+        self.owner = User.objects.create_user(
+            username="finance5", password="a-long-test-password",
+            is_staff=True, can_view_finance=True,
+        )
+        self.client.force_login(self.owner)
+
+    def test_it_returns_a_pdf_with_a_telling_name(self):
+        income(date(2026, 5, 2), "1000")
+
+        answer = self.client.get("/finance/pdf/?from=2026-05-01&to=2026-05-31")
+
+        self.assertEqual(answer["Content-Type"], "application/pdf")
+        self.assertTrue(answer.content.startswith(b"%PDF"))
+        self.assertIn("2026-05-01", answer["Content-Disposition"])
+
+    def test_the_printed_page_carries_its_own_styling_and_logo(self):
+        """
+        מנוע ההדפסה טוען את הדף ממחרוזת ואינו פותר כתובות יחסיות,
+        ולכן גיליון העיצוב והלוגו חייבים להיות בתוך הדף עצמו.
+        בלי זה יוצא PDF לבן עם סמל תמונה שבורה.
+        """
+        from django.template.loader import render_to_string
+
+        from apps.finance import views as finance_views
+
+        period = {"start": date(2026, 5, 1), "end": date(2026, 5, 31),
+                  "preset": "", "custom": True}
+        request = self.client.request().wsgi_request
+        request.user = self.owner
+        context = finance_views._dashboard_context(request, period)
+        context.update(
+            printing=True, rates=[],
+            stylesheet=finance_views._stylesheet(),
+            logo_data_uri=static_data_uri("brand/kollis-logo.svg"),
+        )
+
+        page = render_to_string("finance/dashboard_print.html", context)
+
+        self.assertIn(".fin-kpi", page)
+        self.assertIn("data:image/svg+xml;base64,", page)
+
+    def test_no_template_comment_leaks_onto_the_page(self):
+        """
+        ‎{# ... #}‎ על פני כמה שורות אינו הערה בג'נגו אלא טקסט רגיל,
+        והוא נדפס. הבדיקה תופסת את זה במקום שהדף ייצא ללקוח עם
+        הערה פנימית בראשו.
+        """
+        from pathlib import Path
+
+        for name in ["base.html", "dashboard.html", "category.html",
+                     "dashboard_print.html"]:
+            with self.subTest(template=name):
+                text = Path("templates/finance", name).read_text(encoding="utf-8")
+                for line in text.splitlines():
+                    if "{#" in line:
+                        self.assertIn("#}", line, f"הערה שנפתחה ולא נסגרה: {line}")

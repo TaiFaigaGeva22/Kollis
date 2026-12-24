@@ -1,0 +1,12 @@
+{% extends "finance/dashboard.html" %}
+
+{% comment %}
+הגרסה להדפסה.
+
+אותו דף בדיוק, בלי מה שאי אפשר ללחוץ עליו בנייר: בורר התקופה,
+כפתור ההדפסה והקישור חזרה. הגרפים כבר SVG ולכן הם מודפסים כפי שהם.
+{% endcomment %}
+
+{% block content %}
+  {{ block.super }}
+{% endblock %}

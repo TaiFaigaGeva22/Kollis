@@ -24,6 +24,9 @@ urlpatterns = [
     # מסמכים להפצה (משוב, סיכום) — למורשי המערכת בלבד.
     path("docs/", include("apps.core.urls")),
 
+    # הדשבורד הפיננסי — למי שסומן במפורש בלבד, גם לא למנהל-על.
+    path("finance/", include("apps.finance.urls")),
+
     path("", RedirectView.as_view(url="/admin/", permanent=False)),
 ]
 
