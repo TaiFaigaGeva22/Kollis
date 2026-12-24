@@ -341,6 +341,7 @@ from django.core.files.uploadedfile import SimpleUploadedFile  # noqa: E402
 from django.test import override_settings  # noqa: E402
 
 from apps.finance.ingest import IngestError, ingest  # noqa: E402
+from apps.finance import classify  # noqa: E402
 
 
 def workbook_bytes(header_offset: int, header: list, rows: list) -> bytes:
@@ -1186,3 +1187,163 @@ class WhyTheReadingFailedTests(IngestFixture):
         with self.assertRaises(IngestError) as caught:
             ingest(source)
         self.assertIn("שורת כותרות", str(caught.exception))
+
+
+class LearningTheClassificationTests(TestCase):
+    """
+    הקטגוריות קיימות, אבל אף שורה אינה מסווגת מאליה.
+
+    הפער הזה הוא שהשאיר את דוח הרווח וההפסד כשורה אחת. הבדיקות כאן
+    מוודאות שאמירה אחת מספיקה, ושהיא אינה נדרשת שוב בחודש הבא.
+    """
+
+    def setUp(self):
+        self.fuel = Category.objects.get(name="דלק")
+        self.salaries = Category.objects.get(name="שכר מדריכים")
+
+    def row(self, merchant, description="", category=None):
+        return Transaction.objects.create(
+            occurred_on=date(2026, 5, 4),
+            description=description or merchant,
+            merchant=merchant,
+            direction=Direction.EXPENSE,
+            amount=Decimal("120.00"),
+            amount_ils=Decimal("120.00"),
+            category=category,
+            is_confirmed=True,
+        )
+
+    def test_the_number_in_a_station_name_does_not_block_the_next_match(self):
+        """«פז 12345» ו«פז 67890» הם אותה תחנה מבחינת הדוח."""
+        self.assertEqual(classify.pattern_for(self.row("פז 12345")), "פז")
+
+    def test_one_decision_classifies_next_months_file(self):
+        classify.learn(self.row("תחנת דלק פז"), self.fuel)
+
+        fresh = self.row("תחנת דלק פז 8891")
+        self.assertEqual(classify.apply_rules(Transaction.objects.filter(pk=fresh.pk)), 1)
+        fresh.refresh_from_db()
+        self.assertEqual(fresh.category, self.fuel)
+
+    def test_a_correction_updates_the_rule_instead_of_duplicating_it(self):
+        row = self.row("ספק כלשהו")
+        classify.learn(row, self.fuel)
+        classify.learn(row, self.salaries)
+
+        rules = ClassificationRule.objects.filter(pattern="ספק כלשהו")
+        self.assertEqual(rules.count(), 1)
+        self.assertEqual(rules.first().category, self.salaries)
+
+    def test_the_longest_rule_wins(self):
+        """«תחנת דלק פז» גובר על «פז», ולא לפי סדר מקרי."""
+        ClassificationRule.objects.create(pattern="פז", category=self.salaries)
+        ClassificationRule.objects.create(pattern="תחנת דלק פז", category=self.fuel)
+
+        row = self.row("תחנת דלק פז")
+        classify.apply_rules(Transaction.objects.filter(pk=row.pk))
+        row.refresh_from_db()
+        self.assertEqual(row.category, self.fuel)
+
+    def test_a_hand_made_classification_is_never_overwritten(self):
+        """סיווג שנקבע בידי אדם הוא החלטה, לא ניחוש."""
+        ClassificationRule.objects.create(pattern="ספק", category=self.fuel)
+        row = self.row("ספק כלשהו", category=self.salaries)
+
+        self.assertEqual(classify.apply_rules(Transaction.objects.filter(pk=row.pk)), 0)
+        row.refresh_from_db()
+        self.assertEqual(row.category, self.salaries)
+
+    def test_a_pattern_too_short_to_be_safe_is_not_learned(self):
+        """«רכב» היה בולע «רכבת ישראל»."""
+        self.assertIsNone(classify.learn(self.row("או"), self.fuel))
+
+    def test_the_report_splits_once_the_rows_are_classified(self):
+        """השאלה שנשאלה: למה הדוח אינו מפורק. התשובה: הסיווג."""
+        self.row("תחנת דלק")
+        self.row("משכורת מדריך")
+
+        before = reporting.profit_and_loss(date(2026, 5, 1), date(2026, 5, 31))
+        self.assertEqual(len(before["expense_lines"]), 1)
+
+        Transaction.objects.filter(merchant="תחנת דלק").update(category=self.fuel)
+        Transaction.objects.filter(merchant="משכורת מדריך").update(category=self.salaries)
+
+        after = reporting.profit_and_loss(date(2026, 5, 1), date(2026, 5, 31))
+        self.assertEqual(
+            {line.name for line in after["expense_lines"]}, {"רכב", "מדריכים"},
+        )
+
+
+class ClassifyScreenTests(TestCase):
+    """מסך הסיווג ההמוני, מקצה לקצה."""
+
+    LIST = "/admin/finance/transaction/"
+
+    def setUp(self):
+        self.owner = User.objects.create_user(
+            username="finance-classify", password="a-long-test-password",
+            is_staff=True, is_superuser=True, can_view_finance=True,
+        )
+        self.client.force_login(self.owner)
+        self.fuel = Category.objects.get(name="דלק")
+        self.rows = [
+            Transaction.objects.create(
+                occurred_on=date(2026, 5, day),
+                description="תחנת דלק", merchant="תחנת דלק",
+                direction=Direction.EXPENSE,
+                amount=Decimal("200.00"), amount_ils=Decimal("200.00"),
+                is_confirmed=True,
+            )
+            for day in (3, 4)
+        ]
+
+    def post(self, data):
+        return self.client.post(self.LIST, {
+            "action": "classify_rows",
+            "_selected_action": [str(row.pk) for row in self.rows],
+            **data,
+        }, follow=True)
+
+    def test_the_first_step_asks_which_category(self):
+        page = self.post({})
+
+        self.assertEqual(page.status_code, 200)
+        body = page.content.decode()
+        self.assertIn("לאיזו קטגוריה", body)
+        self.assertIn("לזכור את זה לפעם הבאה", body)
+
+    def test_applying_classifies_every_selected_row(self):
+        self.post({"apply": "1", "category": str(self.fuel.pk), "remember": "1"})
+
+        for row in self.rows:
+            row.refresh_from_db()
+            self.assertEqual(row.category, self.fuel)
+
+    def test_remembering_creates_a_rule_that_catches_the_next_file(self):
+        self.post({"apply": "1", "category": str(self.fuel.pk), "remember": "1"})
+
+        self.assertTrue(
+            ClassificationRule.objects.filter(
+                pattern="תחנת דלק", category=self.fuel,
+            ).exists()
+        )
+
+    def test_without_the_tick_nothing_is_remembered(self):
+        self.post({"apply": "1", "category": str(self.fuel.pk)})
+
+        self.assertFalse(ClassificationRule.objects.exists())
+        self.rows[0].refresh_from_db()
+        self.assertEqual(self.rows[0].category, self.fuel)
+
+    def test_an_empty_category_is_refused_rather_than_guessed(self):
+        self.post({"apply": "1", "category": ""})
+
+        self.rows[0].refresh_from_db()
+        self.assertIsNone(self.rows[0].category)
+
+    def test_someone_without_the_flag_cannot_reach_the_screen(self):
+        self.client.force_login(User.objects.create_user(
+            username="no-finance-classify", password="a-long-test-password",
+            is_staff=True, is_superuser=True,
+        ))
+        self.assertEqual(self.client.get(self.LIST).status_code, 403)

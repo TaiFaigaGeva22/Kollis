@@ -1,0 +1,51 @@
+{% extends "admin/base_site.html" %}
+
+{% block content %}
+<div style="max-width:620px">
+  <p style="font-size:15px">
+    נבחרו <strong>{{ count }}</strong> שורות. לאיזו קטגוריה לסווג אותן?
+  </p>
+
+  <form method="post">
+    {% csrf_token %}
+    {% for id in selected %}
+      <input type="hidden" name="{{ action_checkbox_name }}" value="{{ id }}">
+    {% endfor %}
+    <input type="hidden" name="action" value="classify_rows">
+
+    <p>
+      <label for="category"><strong>קטגוריה</strong></label><br>
+      <select name="category" id="category" required
+              style="min-width:320px;padding:6px;margin-top:6px">
+        <option value="">— לבחור —</option>
+        {% for group in groups %}
+          <optgroup label="{{ group.root.name }}">
+            <option value="{{ group.root.pk }}">{{ group.root.name }} — ללא תת-קטגוריה</option>
+            {% for child in group.children %}
+              <option value="{{ child.pk }}">{{ child.name }}</option>
+            {% endfor %}
+          </optgroup>
+        {% endfor %}
+      </select>
+    </p>
+
+    <p style="background:#EFE8E1;padding:12px 14px;border-radius:8px">
+      <label>
+        <input type="checkbox" name="remember" value="1" checked>
+        <strong>לזכור את זה לפעם הבאה</strong>
+      </label>
+      <br>
+      <span style="font-size:13px;color:#5A635C">
+        המערכת תשמור את שם בית העסק כסימן היכר, ותסווג אותו אוטומטית
+        בקבצים הבאים. אפשר תמיד לשנות ידנית.
+      </span>
+    </p>
+
+    <p style="margin-top:22px">
+      <input type="submit" name="apply" value="לסווג" class="default">
+      <a href="{% url 'admin:finance_transaction_changelist' %}"
+         style="margin-right:14px">ביטול</a>
+    </p>
+  </form>
+</div>
+{% endblock %}
