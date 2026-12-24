@@ -50,15 +50,30 @@ class UserAdmin(BaseUserAdmin):
 
     FINANCE_FIELDS = ("can_view_finance", "can_manage_finance_access")
 
+    @staticmethod
+    def finance_area_has_an_owner() -> bool:
+        return User.objects.filter(
+            is_active=True, can_manage_finance_access=True,
+        ).exists()
+
     def get_readonly_fields(self, request, obj=None):
         """
         רק מי שרשאי לקבוע גישה פיננסית יכול לשנות את שני הסימונים.
 
         בלי זה, כל מנהל משתמשים היה מעניק לעצמו גישה לנתוני החברה -
         וההפרדה הייתה חסרת משמעות.
+
+        יוצא אחד, לפעם הראשונה בלבד: כל עוד אין במערכת אף בעל תחום
+        פיננסי פעיל, מנהל משתמשים רשאי למנות אחד. בלי זה אי אפשר היה
+        למנות את הראשון - רק בעל ההרשאה יכול להעניק אותה, ואין כזה.
+        החלון נסגר מעצמו ברגע שהראשון מונה, ולא נפתח שוב.
         """
         readonly = tuple(super().get_readonly_fields(request, obj))
-        if not getattr(request.user, "can_manage_finance_access", False):
+
+        may_set = getattr(request.user, "can_manage_finance_access", False) or (
+            self._may_manage(request) and not self.finance_area_has_an_owner()
+        )
+        if not may_set:
             readonly += self.FINANCE_FIELDS
         return readonly
 

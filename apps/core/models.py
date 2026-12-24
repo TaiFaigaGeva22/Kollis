@@ -14,7 +14,16 @@ from .company import CompanyProfile  # noqa: F401  (נרשם כמודל של ה�
 # ---------------------------------------------------------------- משתמשים
 
 class Role(models.TextChoices):
+    """
+    התפקיד הוא תיאור, לא הרשאה.
+
+    מה שמותר למשתמש נקבע בדגלים שלמטה בלבד. התפקיד מופיע ברשימת
+    המשתמשים וביומן הפעולות כדי שיהיה ברור מי זה, ואינו פותח ואינו
+    חוסם דבר. שינוי תפקיד אינו משנה גישה.
+    """
+
     COMPANY_MANAGER = "company_manager", "מנהל חברה"
+    DEPUTY_CEO = "deputy_ceo", "סמנכ\"ל"
     OPS_MANAGER = "ops_manager", "מנהל תפעול"
     CONTENT_LEAD = "content_lead", "אחראי תכנים הדרכתיים"
     VIEWER = "viewer", "צפייה בלבד"

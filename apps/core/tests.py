@@ -705,3 +705,73 @@ class FinanceFieldsAreLockedTests(TestCase):
 
         self.assertIn("can_view_finance", readonly)
         self.assertIn("can_manage_finance_access", readonly)
+
+
+class FirstFinanceOwnerTests(TestCase):
+    """
+    חלון המינוי הראשון, ולמה הוא קיים.
+
+    רק בעל ההרשאה הפיננסית יכול להעניק אותה. כשאין אף אחד כזה, אין
+    דרך למנות את הראשון - מעגל סגור שהיה חוסם את המודול כולו. לכן
+    מנהל משתמשים רשאי למנות את הראשון, והחלון נסגר מעצמו מיד אחר כך.
+    """
+
+    def setUp(self):
+        self.user_manager = User.objects.create_superuser(
+            username="זיו", password="a-long-test-password",
+            can_manage_users=True,
+        )
+        self.plain = User.objects.create_user(
+            username="עובד", password="a-long-test-password", is_staff=True,
+        )
+
+    def _readonly_for(self, user):
+        from django.contrib.admin.sites import site
+        from django.test import RequestFactory
+
+        from .models import User as UserModel
+
+        request = RequestFactory().get("/")
+        request.user = user
+        return site._registry[UserModel].get_readonly_fields(request)
+
+    def test_with_nobody_appointed_a_user_manager_may_appoint_the_first(self):
+        readonly = self._readonly_for(self.user_manager)
+
+        self.assertNotIn("can_manage_finance_access", readonly)
+        self.assertNotIn("can_view_finance", readonly)
+
+    def test_someone_who_cannot_manage_users_still_may_not(self):
+        """החלון פתוח למנהל משתמשים בלבד, לא לכל עובד."""
+        readonly = self._readonly_for(self.plain)
+
+        self.assertIn("can_manage_finance_access", readonly)
+        self.assertIn("can_view_finance", readonly)
+
+    def test_the_window_closes_once_an_owner_exists(self):
+        self.assertNotIn(
+            "can_manage_finance_access", self._readonly_for(self.user_manager),
+        )
+
+        User.objects.create_user(
+            username="עידן", password="a-long-test-password", is_staff=True,
+            can_view_finance=True, can_manage_finance_access=True,
+        )
+
+        self.assertIn(
+            "can_manage_finance_access", self._readonly_for(self.user_manager),
+        )
+
+    def test_an_inactive_owner_does_not_hold_the_window_shut(self):
+        """
+        בעל תחום שהמשתמש שלו כובה אינו יכול להעניק דבר, ולכן אסור
+        שהוא ייחשב כבעל תחום - אחרת המערכת הייתה ננעלת.
+        """
+        User.objects.create_user(
+            username="עזב", password="a-long-test-password", is_staff=False,
+            is_active=False, can_manage_finance_access=True,
+        )
+
+        self.assertNotIn(
+            "can_manage_finance_access", self._readonly_for(self.user_manager),
+        )
