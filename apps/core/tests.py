@@ -596,3 +596,109 @@ class DraftRescueTests(TestCase):
 
         self.assertIn("data-rescue", body)
         self.assertIn("kollis-rescue.js", body)
+
+
+class FinanceAccessTests(TestCase):
+    """
+    גישה לנתונים פיננסיים נפרדת מכל שאר ההרשאות.
+
+    שני סימונים: הצפייה עצמה, והזכות לקבוע מי צופה. בעל התחום
+    שולט ברשימה בלי לקבל שליטה על כלל המשתמשים.
+    """
+
+    def setUp(self):
+        self.owner = User.objects.create_superuser(
+            username="בעלים", password="a-long-test-password",
+            can_manage_users=True,
+        )
+        self.finance = User.objects.create_user(
+            username="עידן", password="a-long-test-password",
+            can_view_finance=True, can_manage_finance_access=True,
+        )
+
+    def test_a_superuser_does_not_see_finance_by_default(self):
+        """זו הנקודה: מנהל-על אינו עוקף את ההרשאה הפיננסית."""
+        self.assertTrue(self.owner.is_superuser)
+        self.assertFalse(self.owner.sees_finance)
+
+    def test_the_marked_user_sees_finance(self):
+        self.assertTrue(self.finance.sees_finance)
+
+    def test_an_inactive_user_sees_nothing(self):
+        self.finance.is_active = False
+        self.finance.save()
+
+        self.assertFalse(self.finance.sees_finance)
+
+    def test_the_owner_of_the_area_can_grant_access(self):
+        helper = User.objects.create_user(
+            username="תאי", password="a-long-test-password"
+        )
+        helper.can_view_finance = True
+        helper.save()
+
+        self.assertTrue(User.objects.get(pk=helper.pk).sees_finance)
+
+    def test_he_can_take_it_away_again(self):
+        helper = User.objects.create_user(
+            username="תאי", password="a-long-test-password",
+            can_view_finance=True,
+        )
+        helper.can_view_finance = False
+        helper.save()
+
+        self.assertFalse(User.objects.get(pk=helper.pk).sees_finance)
+
+    def test_the_last_finance_manager_cannot_be_removed(self):
+        from django.core.exceptions import ValidationError
+
+        self.finance.can_manage_finance_access = False
+
+        with self.assertRaises(ValidationError):
+            self.finance.full_clean()
+
+    def test_one_manager_can_step_down_when_another_exists(self):
+        User.objects.create_user(
+            username="מחליף", password="a-long-test-password",
+            can_manage_finance_access=True,
+        )
+        self.finance.can_manage_finance_access = False
+
+        self.finance.full_clean()      # לא אמור להרים שגיאה
+
+
+class FinanceFieldsAreLockedTests(TestCase):
+    """רק מי שרשאי לקבוע גישה פיננסית יכול לשנות את הסימונים."""
+
+    def setUp(self):
+        self.manager = User.objects.create_superuser(
+            username="עידן", password="a-long-test-password",
+            can_manage_users=True, can_view_finance=True,
+            can_manage_finance_access=True,
+        )
+        self.other = User.objects.create_superuser(
+            username="זיו", password="a-long-test-password",
+            can_manage_users=True,
+        )
+
+    def _readonly_for(self, user):
+        from django.contrib.admin.sites import site
+        from django.test import RequestFactory
+
+        from .models import User as UserModel
+
+        request = RequestFactory().get("/")
+        request.user = user
+        return site._registry[UserModel].get_readonly_fields(request)
+
+    def test_the_area_owner_can_edit_them(self):
+        readonly = self._readonly_for(self.manager)
+
+        self.assertNotIn("can_view_finance", readonly)
+
+    def test_another_user_manager_cannot(self):
+        """מנהל משתמשים לא יעניק לעצמו גישה לנתוני החברה."""
+        readonly = self._readonly_for(self.other)
+
+        self.assertIn("can_view_finance", readonly)
+        self.assertIn("can_manage_finance_access", readonly)
