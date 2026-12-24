@@ -342,6 +342,7 @@ from django.test import override_settings  # noqa: E402
 
 from apps.finance.ingest import IngestError, ingest  # noqa: E402
 from apps.finance import classify  # noqa: E402
+from pathlib import Path  # noqa: E402
 
 
 def workbook_bytes(header_offset: int, header: list, rows: list) -> bytes:
@@ -1347,3 +1348,194 @@ class ClassifyScreenTests(TestCase):
             is_staff=True, is_superuser=True,
         ))
         self.assertEqual(self.client.get(self.LIST).status_code, 403)
+
+
+class InvoiceIntoTheReportTests(TestCase):
+    """
+    החשבונית היא מקור ההכנסה. הבדיקות כאן שומרות על שני דברים:
+    שההכנסה אכן מגיעה לדוח, ושהיא אינה מגיעה אליו פעמיים.
+    """
+
+    def invoice(self, **extra):
+        values = dict(
+            number="2026-001", client_name="לקוח לדוגמה",
+            issued_on=date(2026, 5, 1),
+            amount_before_vat=Decimal("10000.00"),
+            vat_amount=Decimal("1800.00"),
+            amount_total=Decimal("11800.00"),
+        )
+        values.update(extra)
+        return Invoice.objects.create(**values)
+
+    def bank_income(self, amount, when):
+        source = SourceFile.objects.create(kind=SourceKind.BANK)
+        return Transaction.objects.create(
+            source_file=source, source_row=2, occurred_on=when,
+            description="העברה מלקוח", merchant="העברה מלקוח",
+            direction=Direction.INCOME, amount=amount, amount_ils=amount,
+            is_confirmed=True,
+        )
+
+    def test_an_unpaid_invoice_does_not_inflate_the_month(self):
+        invoice = self.invoice()
+        self.assertIsNone(invoice.sync_transaction())
+        self.assertIsNone(invoice.transaction)
+
+    def test_a_paid_invoice_is_counted_on_the_day_it_was_paid(self):
+        """חשבונית שהופקה במאי ושולמה ביולי שייכת ליולי."""
+        invoice = self.invoice(is_paid=True, paid_on=date(2026, 7, 9))
+        transaction = invoice.sync_transaction()
+
+        self.assertEqual(transaction.occurred_on, date(2026, 7, 9))
+        self.assertEqual(transaction.direction, Direction.INCOME)
+        self.assertEqual(transaction.amount_ils, Decimal("11800.00"))
+        self.assertTrue(transaction.is_confirmed)
+
+    def test_the_income_lands_under_the_income_category(self):
+        invoice = self.invoice(is_paid=True, paid_on=date(2026, 5, 20))
+        self.assertEqual(invoice.sync_transaction().category.name, "הדרכות")
+
+    def test_correcting_the_amount_fixes_the_row_instead_of_adding_one(self):
+        invoice = self.invoice(is_paid=True, paid_on=date(2026, 5, 20))
+        invoice.sync_transaction()
+
+        invoice.amount_total = Decimal("12000.00")
+        invoice.save()
+        invoice.sync_transaction()
+
+        rows = Transaction.objects.filter(direction=Direction.INCOME)
+        self.assertEqual(rows.count(), 1)
+        self.assertEqual(rows.first().amount_ils, Decimal("12000.00"))
+
+    def test_unticking_paid_takes_it_back_out_of_the_report(self):
+        invoice = self.invoice(is_paid=True, paid_on=date(2026, 5, 20))
+        invoice.sync_transaction()
+
+        invoice.is_paid, invoice.paid_on = False, None
+        invoice.save()
+        invoice.sync_transaction()
+
+        self.assertEqual(Transaction.objects.filter(direction=Direction.INCOME).count(), 0)
+
+    def test_the_same_payment_in_the_bank_file_is_excluded_once(self):
+        """התשלום מופיע גם כזכות בדף הבנק. הוא נספר פעם אחת."""
+        bank = self.bank_income(Decimal("11800.00"), date(2026, 5, 22))
+        invoice = self.invoice(is_paid=True, paid_on=date(2026, 5, 20))
+        invoice.sync_transaction()
+
+        self.assertEqual(invoice.exclude_the_matching_bank_row(), bank)
+        bank.refresh_from_db()
+        self.assertTrue(bank.is_excluded)
+        self.assertIn("2026-001", bank.excluded_reason)
+
+        totals = reporting.totals(date(2026, 5, 1), date(2026, 5, 31))
+        self.assertEqual(totals.income, Decimal("11800.00"))
+
+    def test_a_payment_far_from_the_invoice_date_is_left_alone(self):
+        far = self.bank_income(Decimal("11800.00"), date(2026, 8, 1))
+        invoice = self.invoice(is_paid=True, paid_on=date(2026, 5, 20))
+        invoice.sync_transaction()
+
+        self.assertIsNone(invoice.exclude_the_matching_bank_row())
+        far.refresh_from_db()
+        self.assertFalse(far.is_excluded)
+
+    def test_only_the_closest_of_two_similar_payments_is_excluded(self):
+        """שני תשלומים זהים באותו שבוע הם מקרה אמיתי, לא כפילות."""
+        near = self.bank_income(Decimal("11800.00"), date(2026, 5, 21))
+        also = self.bank_income(Decimal("11800.00"), date(2026, 5, 27))
+        invoice = self.invoice(is_paid=True, paid_on=date(2026, 5, 20))
+        invoice.sync_transaction()
+        invoice.exclude_the_matching_bank_row()
+
+        near.refresh_from_db()
+        also.refresh_from_db()
+        self.assertTrue(near.is_excluded)
+        self.assertFalse(also.is_excluded)
+
+
+class TheUploadScreenOffersOnlyWhatItCanReadTests(TestCase):
+    """«חשבונית» הופיעה ברשימה, ושום דבר לא קרא אותה."""
+
+    def setUp(self):
+        self.client.force_login(User.objects.create_user(
+            username="finance-upload", password="a-long-test-password",
+            is_staff=True, is_superuser=True, can_view_finance=True,
+        ))
+
+    def test_adding_a_file_offers_bank_and_card_only(self):
+        page = self.client.get("/admin/finance/sourcefile/add/")
+        choices = dict(page.context["adminform"].form.fields["kind"].choices)
+
+        self.assertIn(SourceKind.BANK, choices)
+        self.assertIn(SourceKind.CARD, choices)
+        self.assertNotIn(SourceKind.INVOICE, choices)
+
+    def test_the_screen_says_where_invoices_go(self):
+        page = self.client.get("/admin/finance/sourcefile/add/")
+        self.assertIn("חשבוניות", page.content.decode())
+
+    def test_an_existing_invoice_row_still_opens(self):
+        """ערך שכבר נשמר מוצג כפי שהוא, ואינו הופך לשגיאה."""
+        source = SourceFile.objects.create(kind=SourceKind.INVOICE)
+        page = self.client.get(f"/admin/finance/sourcefile/{source.pk}/change/")
+
+        self.assertEqual(page.status_code, 200)
+        choices = dict(page.context["adminform"].form.fields["kind"].choices)
+        self.assertIn(SourceKind.INVOICE, choices)
+
+
+@override_settings(MEDIA_ROOT=tempfile.mkdtemp(prefix="kollis-invoice-media-"))
+class InvoiceScreenTests(TestCase):
+    """המסלול שעידן יעבור: לצרף PDF, למלא ארבעה שדות, לשמור."""
+
+    def setUp(self):
+        self.client.force_login(User.objects.create_user(
+            username="finance-invoice", password="a-long-test-password",
+            is_staff=True, is_superuser=True, can_view_finance=True,
+        ))
+
+    def form(self, **extra):
+        values = {
+            "number": "2026-014", "client_name": "לקוח לדוגמה",
+            "issued_on": "2026-05-01", "due_on": "",
+            "amount_before_vat": "10000.00", "vat_amount": "1800.00",
+            "amount_total": "11800.00", "currency": "ILS",
+            "is_paid": "on", "paid_on": "2026-05-20", "notes": "",
+            "document": SimpleUploadedFile(
+                "invoice.pdf", b"%PDF-1.7 fake", content_type="application/pdf",
+            ),
+        }
+        values.update(extra)
+        return values
+
+    def test_saving_a_paid_invoice_puts_it_in_the_report(self):
+        page = self.client.post(
+            "/admin/finance/invoice/add/", self.form(), follow=True,
+        )
+        self.assertEqual(page.status_code, 200)
+
+        invoice = Invoice.objects.get(number="2026-014")
+        self.assertIsNotNone(invoice.transaction)
+        self.assertEqual(invoice.transaction.direction, Direction.INCOME)
+        self.assertIn("נכנסה לדוח", page.content.decode())
+
+    def test_the_pdf_itself_is_kept(self):
+        self.client.post("/admin/finance/invoice/add/", self.form(), follow=True)
+
+        invoice = Invoice.objects.get(number="2026-014")
+        self.assertTrue(invoice.document.name.endswith(".pdf"))
+        self.assertTrue(Path(invoice.document.path).exists())
+
+    def test_an_unpaid_invoice_says_when_it_will_count(self):
+        page = self.client.post("/admin/finance/invoice/add/", self.form(
+            is_paid="", paid_on="",
+        ), follow=True)
+
+        self.assertIsNone(Invoice.objects.get(number="2026-014").transaction)
+        self.assertIn("תיכנס לדוח ביום שתסומן", page.content.decode())
+
+    def tearDown(self):
+        for invoice in Invoice.all_objects.all():
+            if invoice.document:
+                invoice.document.delete(save=False)
