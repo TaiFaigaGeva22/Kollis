@@ -1,0 +1,72 @@
+{% extends "admin/base_site.html" %}
+{% load i18n static admin_filters log %}
+
+{% comment %}
+דף הבית.
+
+שני הבדלים מברירת המחדל של ממשק הניהול:
+
+הלוגו. מי שנכנס צריך לראות מיד לאן הגיע, ולא רק רשימת טבלאות.
+
+תפריט הצד. ממשק הניהול מסיר אותו דווקא בדף הבית, ואז המעבר הראשון
+נעשה מתוך הרשימה והבאים אחריו מהתפריט - שתי דרכים שונות לאותו דבר.
+כאן הוא מוחזר, כך שהניווט זהה בכל מסך.
+{% endcomment %}
+
+{% block extrastyle %}
+  {{ block.super }}
+  <link rel="stylesheet" href="{% static 'admin/css/kollis-home.css' %}">
+{% endblock %}
+
+{% block coltype %}colMS{% endblock %}
+{% block bodyclass %}{{ block.super }} dashboard kollis-home{% endblock %}
+{% block nav-breadcrumbs %}{% endblock %}
+
+{% block content %}
+<div id="content-main" class="app-list">
+  {% comment %}
+    הכותרת יושבת בתוך העמודה הראשית ולא מעליה: העמודה היא רשת, וכותרת
+    שהייתה מחוצה לה הופכת לעמודה שלישית ומוחצת את הכרטיסים.
+  {% endcomment %}
+  <div class="kollis-hero">
+    <img src="{% static 'brand/kollis-logo.svg' %}" alt="Kollis" class="kollis-hero-logo">
+    <div class="kollis-hero-text">
+      <h1>שלום{% if user.full_name %}, {{ user.full_name }}{% endif %}</h1>
+      <p>מערכת ניהול ההדרכות - אימונים, משובים, מבחנים וסיכומים במקום אחד.</p>
+    </div>
+  </div>
+
+  {% include "admin/app_list.html" with app_list=app_list show_changelinks=True %}
+
+  <div class="module kollis-recent">
+    <h2>פעולות אחרונות</h2>
+    {% get_admin_log 10 as admin_log for_user user %}
+    {% if not admin_log %}
+      <p class="kollis-empty">עדיין לא בוצעו פעולות.</p>
+    {% else %}
+      <ul class="actionlist">
+        {% for entry in admin_log %}
+          <li class="{% if entry.is_addition %}addlink{% endif %}{% if entry.is_change %}changelink{% endif %}{% if entry.is_deletion %}deletelink{% endif %}">
+            {% if entry.is_deletion or not entry.get_admin_url %}
+              {{ entry.object_repr|to_object_display_value }}
+            {% else %}
+              <a href="{{ entry.get_admin_url }}">{{ entry.object_repr|to_object_display_value }}</a>
+            {% endif %}
+            <br>
+            <span class="mini quiet">
+              {% if entry.content_type %}{{ entry.content_type.name|capfirst }}{% else %}פריט שנמחק{% endif %}
+            </span>
+          </li>
+        {% endfor %}
+      </ul>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}
+
+{% comment %}
+  העמודה הצדדית של ממשק הניהול מבוטלת כאן. עם תפריט הצד שהוחזר היא
+  הייתה עמודה שלישית, ושלוש עמודות על מסך רגיל משאירות לכרטיסים
+  רצועה צרה מדי. «הפעולות האחרונות» עברו לכרטיס בתוך הרשת.
+{% endcomment %}
+{% block sidebar %}{% endblock %}

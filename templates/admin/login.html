@@ -1,0 +1,69 @@
+{% extends "admin/base_site.html" %}
+{% load i18n static %}
+
+{% comment %}
+מסך ההתחברות.
+
+עומד בפני עצמו ואינו יורש את סרגלי הניהול: מי שעוד לא נכנס אינו
+צריך תפריט, פירורי לחם או כפתור יציאה. מה שהוא צריך זה לדעת לאן
+הגיע, ושני שדות.
+{% endcomment %}
+
+{% block extrastyle %}
+  {{ block.super }}
+  <link rel="stylesheet" href="{% static 'admin/css/kollis-login.css' %}">
+{% endblock %}
+
+{% block bodyclass %}{{ block.super }} login kollis-login{% endblock %}
+{% block nav-global %}{% endblock %}
+{% block nav-sidebar %}{% endblock %}
+{% block header %}{% endblock %}
+{% block breadcrumbs %}{% endblock %}
+{% block footer %}{% endblock %}
+{% block usertools %}{% endblock %}
+
+{% block content_title %}{% endblock %}
+
+{% block content %}
+<div class="kollis-login-page">
+  <div class="kollis-login-card">
+
+    <div class="kollis-login-brand">
+      <img src="{% static 'brand/kollis-logo.svg' %}" alt="Kollis" class="kollis-login-logo">
+      <p class="kollis-login-tagline">מערכת ניהול הדרכות</p>
+    </div>
+
+    <div class="kollis-login-form">
+      {% comment %}
+        הודעה אחת לכל סוגי הכישלון, במתכוון. ניסוח שמבחין בין «שם
+        משתמש לא קיים» ל«סיסמה שגויה» מאפשר לזר לברר אילו שמות קיימים
+        במערכת, בניסיון אחרי ניסיון.
+      {% endcomment %}
+      {% if form.errors %}
+        <p class="kollis-login-error">
+          שם המשתמש או הסיסמה אינם נכונים, או שהמשתמש אינו פעיל.
+          אפשר לנסות שוב. אם זה חוזר, לפנות למי שמנהל את המשתמשים.
+        </p>
+      {% endif %}
+
+      <form action="{{ app_path }}" method="post" id="login-form">
+        {% csrf_token %}
+
+        <label for="id_username">שם משתמש</label>
+        {{ form.username }}
+
+        <label for="id_password">סיסמה</label>
+        {{ form.password }}
+
+        <input type="hidden" name="next" value="{{ next }}">
+        <button type="submit" class="kollis-login-submit">כניסה</button>
+      </form>
+
+      <p class="kollis-login-note">
+        שכחת סיסמה? לפנות למי שמנהל את המשתמשים במערכת.
+      </p>
+    </div>
+
+  </div>
+</div>
+{% endblock %}

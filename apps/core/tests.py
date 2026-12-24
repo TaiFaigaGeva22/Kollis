@@ -775,3 +775,131 @@ class FirstFinanceOwnerTests(TestCase):
         self.assertNotIn(
             "can_manage_finance_access", self._readonly_for(self.user_manager),
         )
+
+
+class NavigationGroupingTests(TestCase):
+    """
+    דף הבית ותפריט הצד נבנים משישה מקטעים.
+
+    החלוקה הזו היא העבודה עצמה ולא מבנה הקוד, ולכן היא נבדקת: מסך
+    שיתווסף בעתיד ולא ישובץ לאף מקטע אסור שייעלם, ומסך שהוסתר אסור
+    שיחזור בשקט.
+    """
+
+    def setUp(self):
+        self.admin = User.objects.create_superuser(
+            username="nav", password="a-long-test-password",
+            can_manage_users=True, can_view_finance=True,
+        )
+        self.client.force_login(self.admin)
+
+    def _sections(self):
+        from django.contrib import admin
+        from django.test import RequestFactory
+
+        request = RequestFactory().get("/admin/")
+        request.user = self.admin
+        return admin.site.get_app_list(request)
+
+    def test_the_home_page_shows_exactly_the_six_areas(self):
+        names = [section["name"] for section in self._sections()]
+
+        self.assertEqual(names, [
+            "אימונים ולקוחות", "משובים", "מבחנים",
+            "סיכומים ותעודות", "כספים", "הגדרות",
+        ])
+
+    def test_child_tables_are_not_listed(self):
+        """שיבוצי מדריכים נערכים בתוך האימון, ואין סיבה שיתפסו שורה."""
+        listed = {
+            model["object_name"]
+            for section in self._sections() for model in section["models"]
+        }
+
+        self.assertNotIn("TrainingAssignment", listed)
+        self.assertNotIn("ExamQuestion", listed)
+        self.assertNotIn("FeedbackAssignment", listed)
+
+    def test_nothing_disappears_without_being_listed_somewhere(self):
+        """
+        מודל שלא שובץ לאף מקטע נספח ל«הגדרות».
+
+        בלי זה, מודל חדש היה נעלם מהמערכת עד שמישהו היה נזכר לעדכן
+        את קובץ הניווט - והיעלמות שקטה היא בדיוק מה שקשה לאתר.
+        """
+        from django.contrib import admin
+        from django.test import RequestFactory
+
+        from .navigation import HIDDEN
+
+        request = RequestFactory().get("/admin/")
+        request.user = self.admin
+
+        # מה שממשק הניהול עצמו היה מציג, לפני הקיבוץ שלנו
+        original = admin.AdminSite.get_app_list(admin.site, request)
+        expected = {
+            f'{app["app_label"]}.{model["object_name"].lower()}'
+            for app in original for model in app["models"]
+        } - HIDDEN
+
+        listed = {
+            model["admin_url"]
+            for section in self._sections() for model in section["models"]
+        }
+
+        self.assertEqual(len(listed), len(expected))
+
+    def test_the_finance_area_is_absent_for_someone_without_the_flag(self):
+        plain = User.objects.create_superuser(
+            username="nofinance", password="a-long-test-password",
+            can_manage_users=True,
+        )
+        self.client.force_login(plain)
+
+        page = self.client.get("/admin/").content.decode()
+
+        self.assertNotIn("/admin/finance/transaction/", page)
+
+    def test_the_home_page_carries_the_logo(self):
+        page = self.client.get("/admin/").content.decode()
+
+        self.assertIn("kollis-logo.svg", page)
+        self.assertIn("kollis-hero", page)
+
+    def test_the_sidebar_is_present_on_the_home_page_too(self):
+        """
+        ממשק הניהול מסיר את תפריט הצד דווקא בדף הבית.
+
+        התוצאה היא שני אופני ניווט שונים לאותו דבר, ולכן הוא הוחזר.
+        """
+        page = self.client.get("/admin/").content.decode()
+
+        self.assertIn('id="nav-sidebar"', page)
+
+
+class LoginScreenTests(TestCase):
+    """מסך ההתחברות עומד בפני עצמו, ולכן הוא נבדק בנפרד."""
+
+    def test_the_login_screen_shows_the_logo_and_both_fields(self):
+        page = self.client.get("/admin/login/").content.decode()
+
+        self.assertIn("kollis-logo.svg", page)
+        self.assertIn('name="username"', page)
+        self.assertIn('name="password"', page)
+
+    def test_it_does_not_leak_the_admin_chrome_to_a_stranger(self):
+        """מי שעוד לא נכנס אינו צריך תפריט, ואינו אמור לראות אותו."""
+        page = self.client.get("/admin/login/").content.decode()
+
+        self.assertNotIn('id="nav-sidebar"', page)
+
+    def test_a_wrong_password_says_so_without_revealing_which_part_was_wrong(self):
+        User.objects.create_user(
+            username="someone", password="a-long-test-password", is_staff=True,
+        )
+
+        page = self.client.post("/admin/login/", {
+            "username": "someone", "password": "wrong-password",
+        }).content.decode()
+
+        self.assertIn("שם המשתמש או הסיסמה אינם נכונים", page)

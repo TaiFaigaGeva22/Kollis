@@ -10,7 +10,7 @@
 במפורש, ולכן היא מאומתת בבדיקות ולא רק מתועדת כאן.
 """
 
-from django.contrib import admin
+from django.contrib import admin, messages
 from django.utils.html import format_html
 
 from apps.core.admin_utils import AMBER, GREEN, GREY, RED, tag
@@ -53,6 +53,19 @@ class FinanceGated(admin.ModelAdmin):
 
     def has_delete_permission(self, request, obj=None):
         return self._sees(request)
+
+
+class HiddenFromTheMenu:
+    """
+    מסך שקיים אך אינו מופיע ברשימה.
+
+    שערי מטבע וכללי סיווג הם מנגנון שעובד מאליו, לא מקום שנכנסים
+    אליו. הם מוצגים בתוך הדשבורד ובתוך מסך הסיווג, ולכן אין סיבה
+    שיתפסו שורה בתפריט. הכתובת הישירה נשארת פתוחה למי שצריך.
+    """
+
+    def get_model_perms(self, request):
+        return {}
 
 
 def shekels(value) -> str:
@@ -117,6 +130,7 @@ class SourceFileAdmin(FinanceGated):
     list_filter = ("kind", "status")
     search_fields = ("original_name", "parse_notes")
     readonly_fields = ("content_hash", "rows_read", "parse_notes", "uploaded_by")
+    actions = ["reread"]
     fieldsets = (
         ("הקובץ", {
             "fields": ("kind", "upload", "original_name"),
@@ -147,6 +161,57 @@ class SourceFileAdmin(FinanceGated):
         if not count:
             return tag("הכל אושר", GREEN)
         return tag(f"{count} שורות", AMBER, bold=True)
+
+    # -- הקריאה עצמה -------------------------------------------
+
+    def save_model(self, request, obj, form, change):
+        """
+        קובץ חדש נקרא מיד עם השמירה.
+
+        מי שמעלה קובץ מצפה שמשהו יקרה, ולא שיצטרך לזכור ללחוץ על
+        פעולה נוספת. אם הקריאה נכשלת, הקובץ נשאר ונשמרת הסיבה.
+        """
+        if not obj.uploaded_by_id:
+            obj.uploaded_by = request.user
+        super().save_model(request, obj, form, change)
+
+        if obj.upload and obj.status == SourceStatus.UPLOADED:
+            self._read(request, obj)
+
+    @admin.action(description="קריאה מחדש של הקבצים שנבחרו")
+    def reread(self, request, queryset):
+        for source in queryset:
+            self._read(request, source)
+
+    def _read(self, request, source):
+        from .ingest import IngestError, ingest
+
+        try:
+            result = ingest(source)
+        except IngestError as problem:
+            source.status = SourceStatus.FAILED
+            source.parse_notes = str(problem)
+            source.save(update_fields=["status", "parse_notes"])
+            self.message_user(
+                request, f"{source}: {problem}", level=messages.ERROR,
+            )
+            return
+        except Exception as problem:  # noqa: BLE001 - הסיבה נשמרת למשתמש
+            source.status = SourceStatus.FAILED
+            source.parse_notes = f"הקריאה נכשלה: {problem}"
+            source.save(update_fields=["status", "parse_notes"])
+            self.message_user(
+                request,
+                f"{source}: הקריאה נכשלה. הפירוט נשמר בשדה «הערות הקריאה».",
+                level=messages.ERROR,
+            )
+            return
+
+        self.message_user(
+            request,
+            f"{source}: {result.created} תנועות נוצרו וממתינות לאישור.",
+            level=messages.SUCCESS if result.created else messages.WARNING,
+        )
 
 
 # ---------------------------------------------------------------- תנועות
@@ -256,7 +321,7 @@ class InvoiceAdmin(FinanceGated):
 # --------------------------------------------------------- שערי מטבע
 
 @admin.register(ExchangeRate)
-class ExchangeRateAdmin(FinanceGated):
+class ExchangeRateAdmin(HiddenFromTheMenu, FinanceGated):
     list_display = ("rate_date", "currency", "rate", "fetched_from")
     list_filter = ("currency",)
     date_hierarchy = "rate_date"
@@ -265,7 +330,7 @@ class ExchangeRateAdmin(FinanceGated):
 # ------------------------------------------------------- כללי סיווג
 
 @admin.register(ClassificationRule)
-class ClassificationRuleAdmin(FinanceGated):
+class ClassificationRuleAdmin(HiddenFromTheMenu, FinanceGated):
     list_display = ("pattern", "category", "hits", "is_active")
     list_filter = ("is_active", "category")
     search_fields = ("pattern",)

@@ -174,8 +174,8 @@ class SourceFile(SoftDeleteModel, TimeStampedModel):
     )
 
     class Meta:
-        verbose_name = "קובץ מקור"
-        verbose_name_plural = "קבצי מקור"
+        verbose_name = "טעינת קובץ"
+        verbose_name_plural = "טעינת קבצים"
         ordering = ["-period_end", "-id"]
 
     def __str__(self) -> str:
