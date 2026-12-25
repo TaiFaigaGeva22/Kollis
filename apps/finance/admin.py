@@ -119,7 +119,7 @@ class ChildCategoryInline(admin.TabularInline):
 
 
 @admin.register(Category)
-class CategoryAdmin(FinanceGated):
+class CategoryAdmin(HiddenFromTheMenu, FinanceGated):
     list_display = ("name", "side", "under", "children_count", "active")
     list_filter = ("kind", "is_active")
     search_fields = ("name", "notes")
@@ -159,8 +159,9 @@ class CategoryAdmin(FinanceGated):
 
 @admin.register(SourceFile)
 class SourceFileAdmin(FinanceGated):
+    change_list_template = "admin/finance/sourcefile_changelist.html"
     list_display = ("__str__", "state", "what_happened", "rows_read",
-                    "pending", "uploaded_by")
+                    "rows_link", "uploaded_by")
     list_filter = ("kind", "status")
     search_fields = ("original_name", "parse_notes")
     readonly_fields = ("content_hash", "rows_read", "parse_notes", "uploaded_by")
@@ -211,12 +212,21 @@ class SourceFileAdmin(FinanceGated):
             )
         return format_html('<span title="{}">{}</span>', obj.parse_notes, short)
 
-    @admin.display(description="ממתין לאישור")
-    def pending(self, obj):
-        count = obj.awaiting_confirmation
-        if not count:
-            return tag("הכל אושר", GREEN)
-        return tag(f"{count} שורות", AMBER, bold=True)
+    @admin.display(description="התנועות")
+    def rows_link(self, obj):
+        """
+        הדרך להגיע לשורות של קובץ מסוים.
+
+        מסך התנועות ירד מהתפריט - הוא ארוך מדי מכדי להיכנס אליו
+        בשלמותו - ולכן נכנסים אליו דרך הקובץ שממנו הן נקראו.
+        """
+        if not obj.rows_read:
+            return tag("אין", GREY)
+        url = (f"/admin/finance/transaction/"
+               f"?source_file__id__exact={obj.pk}")
+        return format_html(
+            '<a href="{}">לצפייה ב-{} תנועות</a>', url, obj.rows_read,
+        )
 
     # -- הקריאה עצמה -------------------------------------------
 
@@ -281,7 +291,8 @@ class SourceFileAdmin(FinanceGated):
 
         self.message_user(
             request,
-            f"{source}: {result.created} תנועות נוצרו וממתינות לאישור.",
+            f"{source}: {result.created} תנועות נקראו ונכנסו לדוח. "
+            f"נותר לסווג אותן לקטגוריות.",
             level=messages.SUCCESS if result.created else messages.WARNING,
         )
 
@@ -289,7 +300,7 @@ class SourceFileAdmin(FinanceGated):
 # ---------------------------------------------------------------- תנועות
 
 @admin.register(Transaction)
-class TransactionAdmin(FinanceGated):
+class TransactionAdmin(HiddenFromTheMenu, FinanceGated):
     list_display = (
         "occurred_on", "description", "merchant", "side", "sum_ils",
         "category", "state",
@@ -318,7 +329,8 @@ class TransactionAdmin(FinanceGated):
         ("הסיווג", {"fields": ("category", "issuer_sector")}),
         ("מצב", {
             "fields": ("is_confirmed", "is_excluded", "excluded_reason", "notes"),
-            "description": "שורה שנקראה מקובץ נכנסת לדוח רק אחרי אישור.",
+            "description": "שורה שנקראה מקובץ נכנסת לדוח מיד. להוציא אותה "
+                           "ממנו - להסיר את הסימון «נכללת בדוח».",
         }),
         ("המקור", {"fields": ("source_file", "source_row")}),
     )
@@ -434,7 +446,7 @@ class TransactionAdmin(FinanceGated):
 # ------------------------------------------------------------- חשבוניות
 
 @admin.register(Invoice)
-class InvoiceAdmin(FinanceGated):
+class InvoiceAdmin(HiddenFromTheMenu, FinanceGated):
     list_display = ("number", "client_name", "issued_on", "total", "payment",
                     "in_report")
     list_filter = ("is_paid", "currency")
