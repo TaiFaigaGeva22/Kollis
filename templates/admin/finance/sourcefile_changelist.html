@@ -1,0 +1,54 @@
+{% extends "admin/change_list.html" %}
+
+{% comment %}
+  מסך הטעינה היחיד.
+
+  שלושה כפתורים במקום תפריט: מי שבא לטעון קובץ יודע מה יש בידו, ולא
+  צריך לבחור קודם מסך ואז סוג. הסוג נקבע מהכפתור, ולכן אי אפשר לטעון
+  דף בנק ולסמן אותו בטעות ככרטיס.
+{% endcomment %}
+
+{% block object-tools %}
+<div class="kollis-load">
+  <p class="kollis-load-title">מה לטעון?</p>
+  <div class="kollis-load-buttons">
+    <a href="{% url 'admin:finance_sourcefile_add' %}?kind=bank">דף עובר ושב</a>
+    <a href="{% url 'admin:finance_sourcefile_add' %}?kind=card">פירוט כרטיס אשראי</a>
+    <a href="{% url 'admin:finance_invoice_add' %}">חשבונית</a>
+  </div>
+  <p class="kollis-load-note">
+    דפי בנק וכרטיס נקראים לבד ונכנסים לדוח.
+    <a href="{% url 'admin:finance_invoice_changelist' %}">לרשימת החשבוניות</a>
+  </p>
+</div>
+
+<style>
+  .kollis-load {
+    background: #EFE8E1;
+    border-radius: 10px;
+    padding: 16px 18px;
+    margin: 0 0 18px;
+  }
+  .kollis-load-title {
+    margin: 0 0 10px;
+    font-weight: 700;
+    font-size: 15px;
+    color: #2B3630;
+  }
+  .kollis-load-buttons { display: flex; flex-wrap: wrap; gap: 10px; }
+  .kollis-load-buttons a {
+    background: #334038;
+    color: #EFE8E1;
+    padding: 9px 18px;
+    border-radius: 7px;
+    font-weight: 600;
+    text-decoration: none;
+  }
+  .kollis-load-buttons a:hover { background: #2B3630; color: #fff; }
+  .kollis-load-note {
+    margin: 12px 0 0;
+    font-size: 13px;
+    color: #5A635C;
+  }
+</style>
+{% endblock %}

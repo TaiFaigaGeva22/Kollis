@@ -19,6 +19,21 @@ from .models import Category, ClassificationRule, Transaction
 MINIMUM_PATTERN = 3
 
 
+def matches(pattern: str, haystack: str) -> bool:
+    """
+    האם הסימן מופיע בטקסט כמילה שלמה.
+
+    התאמה חלקית הייתה מסוכנת: «פז» היה תופס גם «חפז» ו«נפזר», ו«טן»
+    היה תופס כל מילה שבתוכה שתי האותיות. גבול מילה פותר את זה בלי
+    לפגוע בהתאמות האמיתיות, כי «פז» בדף בנק מופיע תמיד בנפרד.
+    """
+    if not pattern:
+        return False
+    return re.search(
+        rf"(?<!\w){re.escape(pattern)}(?!\w)", haystack, flags=re.IGNORECASE
+    ) is not None
+
+
 def pattern_for(transaction: Transaction) -> str:
     """
     הטקסט שישמש כסימן ההיכר של בית העסק.
@@ -76,9 +91,9 @@ def apply_rules(queryset) -> int:
 
     classified = 0
     for transaction in queryset.filter(category__isnull=True):
-        haystack = f"{transaction.merchant} {transaction.description}".lower()
+        haystack = f"{transaction.merchant} {transaction.description}"
         for rule in rules:
-            if rule.pattern.lower() in haystack:
+            if matches(rule.pattern, haystack):
                 transaction.category = rule.category
                 transaction.save(update_fields=["category"])
                 rule.hits = rule.hits + 1

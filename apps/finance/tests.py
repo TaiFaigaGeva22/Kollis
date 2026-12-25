@@ -14,6 +14,7 @@ from decimal import Decimal
 
 from django.core.exceptions import ValidationError
 from django.db.utils import IntegrityError
+from django.core.management import call_command
 from django.test import TestCase
 
 from apps.finance.models import (
@@ -306,7 +307,8 @@ class FinanceScreensAreGatedTests(TestCase):
     def test_the_area_owner_sees_the_section_on_the_index(self):
         self.client.force_login(self.owner)
         page = self.client.get("/admin/").content.decode()
-        self.assertIn("/admin/finance/transaction/", page)
+        # מסך הטעינה הוא הכניסה למקטע; התנועות ירדו מהתפריט בכוונה.
+        self.assertIn("/admin/finance/sourcefile/", page)
 
     def test_a_deactivated_owner_loses_access(self):
         self.owner.is_active = False
@@ -435,14 +437,26 @@ class BankFileTests(IngestFixture):
         self.assertEqual(self.source.period_start, date(2026, 2, 9))
         self.assertEqual(self.source.period_end, date(2026, 2, 10))
 
-    def test_nothing_is_confirmed_automatically(self):
-        """הדרישה המרכזית: קריאה אוטומטית אינה נכנסת לדוח מעצמה."""
-        self.assertEqual(Transaction.objects.filter(is_confirmed=True).count(), 0)
-        self.assertEqual(self.source.awaiting_confirmation, 2)
+    def test_the_rows_enter_the_report_without_a_second_step(self):
+        """
+        קריאת עמודות לפי שם אינה ניחוש, והדרישה לאשר מאות שורות ביד
+        הייתה עבודה בלי תמורה. מה שדורש שיקול דעת הוא הסיווג.
+        """
+        self.assertEqual(Transaction.objects.filter(is_confirmed=True).count(), 2)
+        self.assertEqual(self.source.awaiting_confirmation, 0)
 
-    def test_the_file_is_marked_as_read_and_waiting(self):
+    def test_a_row_can_still_be_taken_out_of_the_report(self):
+        """האוטומט אינו סוף פסוק: אפשר להסיר שורה ביד."""
+        row = Transaction.objects.first()
+        row.is_confirmed = False
+        row.save(update_fields=["is_confirmed"])
+
         self.source.refresh_from_db()
-        self.assertEqual(self.source.status, SourceStatus.PARSED)
+        self.assertEqual(self.source.awaiting_confirmation, 1)
+
+    def test_the_file_is_marked_as_read(self):
+        self.source.refresh_from_db()
+        self.assertEqual(self.source.status, SourceStatus.CONFIRMED)
         self.assertEqual(self.source.rows_read, 2)
 
 
@@ -1539,3 +1553,120 @@ class InvoiceScreenTests(TestCase):
         for invoice in Invoice.all_objects.all():
             if invoice.document:
                 invoice.document.delete(save=False)
+
+
+class StarterRulesTests(TestCase):
+    """
+    מאגר הפתיחה, כדי שהחודש הראשון לא יהיה כולו ידני.
+
+    שתי סכנות נבדקות כאן: כלל שאינו תופס את מה שהוא אמור, וכלל
+    שתופס יותר מדי. השנייה גרועה יותר, כי היא מסווגת בשקט.
+    """
+
+    def setUp(self):
+        call_command("seed_classification_rules", verbosity=0)
+
+    def row(self, merchant):
+        return Transaction.objects.create(
+            occurred_on=date(2026, 5, 4), description=merchant, merchant=merchant,
+            direction=Direction.EXPENSE,
+            amount=Decimal("100"), amount_ils=Decimal("100"), is_confirmed=True,
+        )
+
+    def classified_as(self, merchant) -> str | None:
+        row = self.row(merchant)
+        classify.apply_rules(Transaction.objects.filter(pk=row.pk))
+        row.refresh_from_db()
+        return row.category.name if row.category else None
+
+    def test_the_obvious_merchants_land_where_they_should(self):
+        for merchant, expected in [
+            ("תחנת דלק פז 1180", "דלק"),
+            ("סונול ישראל", "דלק"),
+            ("הראל חברה לביטוח", "ביטוחי חברה"),
+            ("MICROSOFT*OFFICE 365", "מנויים ותוכנה"),
+            ("ANTHROPIC CLAUDE", "מנויים ותוכנה"),
+            ("פרטנר תקשורת", "תקשורת"),
+            ("אל על נתיבי אויר", "כרטיסי טיסה"),
+            ("BOOKING.COM", "לינה ואש\"ל בחו\"ל"),
+            ("פנגו חניה", "אגרות, כבישי אגרה וחניה"),
+        ]:
+            with self.subTest(merchant=merchant):
+                self.assertEqual(self.classified_as(merchant), expected)
+
+    def test_a_short_pattern_does_not_swallow_a_longer_word(self):
+        """«פז» אינו «נפזר», ו«טן» אינו «קיטן». זו הסכנה האמיתית."""
+        for merchant in ["נפזר בשטח", "קיטן הקיץ", "דלקת גרון מרפאה"]:
+            with self.subTest(merchant=merchant):
+                self.assertIsNone(self.classified_as(merchant))
+
+    def test_nothing_ambiguous_was_seeded(self):
+        """בנקים והעברות תלויים בהקשר, וכלל שמנחש אותם מסווג בשקט."""
+        for merchant in ["העברה בנקאית", "משיכת מזומן", "בנק הפועלים",
+                         "העברה מלקוח", "הפקדה"]:
+            with self.subTest(merchant=merchant):
+                self.assertIsNone(self.classified_as(merchant))
+
+    def test_running_it_again_does_not_overwrite_a_correction(self):
+        """תיקון שנעשה ביד לא נמחק בעליית גרסה."""
+        rule = ClassificationRule.objects.get(pattern="פז")
+        rule.category = Category.objects.get(name="שכר מדריכים")
+        rule.save()
+
+        call_command("seed_classification_rules", verbosity=0)
+        rule.refresh_from_db()
+        self.assertEqual(rule.category.name, "שכר מדריכים")
+
+
+class TheFinanceMenuTests(TestCase):
+    """
+    שני מסכים בלבד: דשבורד וטעינת קבצים.
+
+    תנועות, חשבוניות וקטגוריות ירדו מהתפריט אך נשארו נגישים. בדיקה
+    שהם נגישים חשובה יותר מהבדיקה שהם מוסתרים: מסך שאי אפשר להגיע
+    אליו הוא מסך שאבד.
+    """
+
+    def setUp(self):
+        self.owner = User.objects.create_user(
+            username="finance-menu", password="a-long-test-password",
+            is_staff=True, is_superuser=True, can_view_finance=True,
+        )
+        self.client.force_login(self.owner)
+
+    def finance_entries(self) -> list[str]:
+        page = self.client.get("/admin/")
+        section = next(
+            s for s in page.context["app_list"] if s["name"] == "כספים"
+        )
+        return [model["name"] for model in section["models"]]
+
+    def test_only_two_entries_are_listed(self):
+        self.assertEqual(self.finance_entries(), ["דשבורד", "טעינת קבצים"])
+
+    def test_the_hidden_screens_are_still_reachable(self):
+        for path in ["/admin/finance/transaction/",
+                     "/admin/finance/invoice/",
+                     "/admin/finance/category/"]:
+            with self.subTest(path=path):
+                self.assertEqual(self.client.get(path).status_code, 200)
+
+    def test_the_loading_screen_offers_the_three_things_one_can_load(self):
+        body = self.client.get("/admin/finance/sourcefile/").content.decode()
+
+        self.assertIn("?kind=bank", body)
+        self.assertIn("?kind=card", body)
+        self.assertIn("/admin/finance/invoice/add/", body)
+
+    def test_a_button_decides_the_kind_so_it_cannot_be_mismarked(self):
+        page = self.client.get("/admin/finance/sourcefile/add/?kind=card")
+        self.assertEqual(
+            page.context["adminform"].form.initial.get("kind"), "card",
+        )
+
+    def test_a_file_links_to_the_rows_that_came_from_it(self):
+        source = SourceFile.objects.create(kind=SourceKind.BANK, rows_read=7)
+        body = self.client.get("/admin/finance/sourcefile/").content.decode()
+
+        self.assertIn(f"source_file__id__exact={source.pk}", body)
+        self.assertIn("לצפייה ב-7 תנועות", body)

@@ -49,11 +49,11 @@ SECTIONS: list[tuple[str, list[str]]] = [
         "summaries.trainingsummary",
         "certificates.certificatetemplate",
     ]),
+    # שני מסכים בלבד. תנועות, חשבוניות וקטגוריות נגישים מתוכם:
+    # התנועות מתוך הקובץ שממנו נקראו ומתוך הדשבורד, החשבוניות
+    # ממסך הטעינה, והקטגוריות הן הגדרה שנוגעים בה פעם אחת.
     ("כספים", [
         "finance.sourcefile",
-        "finance.transaction",
-        "finance.invoice",
-        "finance.category",
     ]),
     ("הגדרות", [
         "training.course",

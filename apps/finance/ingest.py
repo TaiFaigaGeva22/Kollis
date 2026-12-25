@@ -7,9 +7,10 @@
 החמישית היום, ועשוי להתחיל בשישית מחר. חיפוש לפי שם עמודה שורד
 שינויים כאלה, וחיפוש לפי מספר שורה נשבר בשקט.
 
-שום שורה אינה נכנסת לדוח מעצמה. כל מה שנקרא כאן נשמר כ«ממתינה
-לאישור», ומישהו עובר עליה. קריאה אוטומטית טועה - תאריך שנקרא הפוך,
-סכום שנקלט מהעמודה השכנה - וטעות בדוח כספי מתגלה חודשים אחר כך.
+שורה שנקראה מקובץ נכנסת לדוח מיד. הקריאה כאן אינה ניחוש אלא קריאת
+עמודות לפי שם, והדרישה לאשר מאות שורות ביד הייתה עבודה בלי תמורה.
+מה שכן דורש שיקול דעת הוא הסיווג, לא הסכום. שורה תמיד ניתנת להוצאה
+מהדוח במסך התנועות.
 """
 
 from __future__ import annotations
@@ -292,7 +293,9 @@ def suggest_category(row: ParsedRow):
     הכלל הספציפי ביותר קודם: «תחנת דלק פז» גובר על «פז». בלי זה,
     כלל רחב היה בולע את המדויק ממנו.
     """
-    haystack = f"{row.merchant} {row.description}".lower()
+    from .classify import matches
+
+    haystack = f"{row.merchant} {row.description}"
     rules = (
         ClassificationRule.objects
         .filter(is_active=True, deleted_at__isnull=True)
@@ -300,7 +303,7 @@ def suggest_category(row: ParsedRow):
     )
     best = None
     for rule in rules:
-        if rule.pattern.lower() in haystack:
+        if matches(rule.pattern, haystack):
             if best is None or len(rule.pattern) > len(best.pattern):
                 best = rule
     return best
@@ -418,7 +421,7 @@ def ingest(source: SourceFile) -> IngestResult:
             balance_after=row.balance_after,
             issuer_sector=row.issuer_sector[:80],
             category=rule.category if rule else None,
-            is_confirmed=False,
+            is_confirmed=True,
             is_excluded=excluded,
             excluded_reason=reason,
             notes=row.notes[:200],
@@ -426,7 +429,7 @@ def ingest(source: SourceFile) -> IngestResult:
         result.created += 1
 
     result.notes.append(f"נקראו {len(rows)} שורות מהקובץ.")
-    result.notes.append(f"נוצרו {result.created} תנועות הממתינות לאישור.")
+    result.notes.append(f"נוצרו {result.created} תנועות ונכנסו לדוח.")
     if result.skipped:
         result.notes.append(f"{result.skipped} שורות כבר היו קיימות ולא נוצרו שוב.")
     if result.classified:
@@ -445,7 +448,7 @@ def ingest(source: SourceFile) -> IngestResult:
 
     source.rows_read = len(rows)
     source.parse_notes = result.summary
-    source.status = SourceStatus.PARSED
+    source.status = SourceStatus.CONFIRMED
     source.save(update_fields=[
         "rows_read", "parse_notes", "status", "content_hash",
         "period_start", "period_end",
