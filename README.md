@@ -8,7 +8,7 @@
 [![בדיקות](https://github.com/TaiFaigaGeva22/Kollis/actions/workflows/tests.yml/badge.svg)](https://github.com/TaiFaigaGeva22/Kollis/actions/workflows/tests.yml)
 ![Django](https://img.shields.io/badge/Django-6.1-0C4B33)
 ![Python](https://img.shields.io/badge/Python-3.14-3776AB)
-![Tests](https://img.shields.io/badge/tests-500%20passing-2E7D32)
+![Tests](https://img.shields.io/badge/tests-507%20passing-2E7D32)
 ![Hebrew](https://img.shields.io/badge/UI-Hebrew%20%C2%B7%20RTL-1E3527)
 
 </div>
@@ -97,6 +97,10 @@ flowchart LR
 - **הקישור בתוקף 24 שעות** וניתן לשינוי בהגדרה אחת.
 - **הציון נרשם על החניך** באימון, לצד המשוב.
 - **מסך ייבוא** לטעינת שאלות חדשות למאגר, בלי לגעת בקוד.
+- **השאלות והתשובות אינן במאגר הקוד.** מאגר הקוד ציבורי, ולכן מפתח
+  התשובות היה נקרא בו בזמן שהמבחן נשלח לחניכים. הטעינה קוראת מקובץ
+  נתונים מקומי שאינו נשמר כאן, ו-`data/exam_questions.example.json`
+  מראה את המבנה עם שאלות מומצאות.
 
 ### מסמכים
 
@@ -236,7 +240,7 @@ python -m venv .venv
 .\.venv\Scripts\python.exe manage.py test
 ```
 
-**500 בדיקות אוטומטיות.** לא בדיקות לשם המספר - כל אחת נכתבה כדי לתפוס משהו
+**507 בדיקות אוטומטיות.** לא בדיקות לשם המספר - כל אחת נכתבה כדי לתפוס משהו
 שיכול להישבר אצל הלקוח:
 
 | תחום | מה נבדק |
@@ -271,6 +275,7 @@ kollis/
 ├── Dockerfile                תמונת הייצור (Chromium כלול)
 ├── requirements.txt          תלויות
 ├── .github/workflows/        הרצת הבדיקות בכל דחיפה
+├── data/                     מבנה מאגר השאלות; המאגר עצמו אינו נשמר כאן
 ├── config/                   הגדרות, כתובות, ונקודות הכניסה לשרת
 ├── apps/
 │   ├── core/                 משתמשים, הרשאות, יומן פעולות, נייר מכתבים, מנוע ה-PDF

@@ -4,9 +4,19 @@
 הרצה:  python manage.py test apps.exams
 """
 
+import json
+import subprocess
 from datetime import date
+from io import StringIO
+from pathlib import Path
+from shutil import rmtree
+from tempfile import mkdtemp
+from unittest import mock
 
+from django.conf import settings
 from django.contrib.auth import get_user_model
+from django.core.management import call_command
+from django.core.management.base import CommandError
 from django.test import TestCase
 
 from apps.training.models import Client, Enrollment, Project, Trainee, Training
@@ -799,3 +809,108 @@ class ImportFromExamTextTests(TestCase):
         self.assertContains(page, "נמצאו 2 שאלות")
         self.assertContains(page, "התשובה הנכונה")
         self.assertEqual(Question.objects.count(), 0)      # עוד לא נשמר
+
+
+class QuestionBankSeedTests(TestCase):
+    """
+    טעינת המאגר מקובץ נתונים, ולא מהקוד.
+
+    מפתח התשובות ישב בקוד, ומאגר הקוד ציבורי. נבחן שמוצא את התשובות
+    מראש הופך את המבחן לחסר ערך, ולכן הנתונים יצאו מהמאגר.
+    """
+
+    def setUp(self):
+        self.folder = Path(mkdtemp())
+        self.data = self.folder / "exam_questions.json"
+        patch = mock.patch(
+            "apps.exams.management.commands.seed_exam_questions.DATA_FILE",
+            self.data,
+        )
+        patch.start()
+        self.addCleanup(patch.stop)
+        self.addCleanup(rmtree, self.folder, True)
+
+    def _write(self, payload):
+        self.data.write_text(
+            json.dumps(payload, ensure_ascii=False), encoding="utf-8"
+        )
+
+    def _run(self):
+        out = StringIO()
+        call_command("seed_exam_questions", stdout=out)
+        return out.getvalue()
+
+    GOOD = {"questions": [{
+        "text": "שאלה לבדיקה?",
+        "category": "הכרת הרכב",
+        "options": ["ראשונה", "שנייה", "שלישית"],
+        "answer": 1,
+    }]}
+
+    def test_a_question_is_loaded_with_its_answer(self):
+        self._write(self.GOOD)
+
+        self._run()
+
+        question = Question.objects.get(text="שאלה לבדיקה?")
+        right = question.options.get(is_correct=True)
+        self.assertEqual(right.text, "שנייה")
+
+    def test_a_missing_file_does_not_stop_the_deploy(self):
+        """הפקודה רצה בכל עלייה לאוויר, ואסור לה להפיל אותה."""
+        said = self._run()
+
+        self.assertIn("אין קובץ נתונים", said)
+        self.assertIn("ייבוא שאלות", said)
+
+    def test_running_twice_does_not_duplicate(self):
+        self._write(self.GOOD)
+        self._run()
+
+        self._run()
+
+        self.assertEqual(Question.objects.filter(text="שאלה לבדיקה?").count(), 1)
+
+    def test_an_answer_outside_the_options_is_refused(self):
+        """
+        אחרת השאלה הייתה נשמרת בלי תשובה נכונה כלל, והנבחן היה נכשל
+        בה בלי סיבה.
+        """
+        self._write({"questions": [{
+            "text": "שאלה פגומה?", "options": ["א", "ב"], "answer": 7,
+        }]})
+
+        with self.assertRaises(CommandError):
+            self._run()
+
+        self.assertFalse(Question.objects.filter(text="שאלה פגומה?").exists())
+
+    def test_broken_json_says_so(self):
+        self.data.write_text("{לא תקין", encoding="utf-8")
+
+        with self.assertRaises(CommandError):
+            self._run()
+
+    def test_the_example_file_matches_the_format(self):
+        """
+        הקובץ לדוגמה הוא ההסבר היחיד למבנה, ולכן הוא נבדק מול הקורא
+        עצמו. דוגמה שאינה נטענת גרועה מאין דוגמה.
+        """
+        example = Path(settings.BASE_DIR) / "data" / "exam_questions.example.json"
+        payload = json.loads(example.read_text(encoding="utf-8"))
+        self.data.write_text(
+            json.dumps(payload, ensure_ascii=False), encoding="utf-8"
+        )
+
+        self._run()
+
+        self.assertEqual(Question.objects.count(), len(payload["questions"]))
+
+    def test_the_real_bank_is_not_in_the_repository(self):
+        """הסיבה שבגללה כל זה נעשה."""
+        tracked = subprocess.run(
+            ["git", "ls-files", "data/exam_questions.json"],
+            cwd=settings.BASE_DIR, capture_output=True, text=True,
+        )
+
+        self.assertEqual(tracked.stdout.strip(), "")

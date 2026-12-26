@@ -29,3 +29,7 @@ Thumbs.db
 # מסמך יכולות זמני, לא חלק מהפרויקט
 .kollis-capabilities.html
 .preview-credentials
+
+# מאגר השאלות האמיתי, כולל מפתח התשובות. המאגר הזה ציבורי, ולכן הוא
+# נשאר מחוץ לו. data/exam_questions.example.json מראה את המבנה.
+data/exam_questions.json
