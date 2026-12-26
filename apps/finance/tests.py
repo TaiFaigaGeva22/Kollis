@@ -359,6 +359,7 @@ from django.test import override_settings  # noqa: E402
 
 from apps.finance.ingest import IngestError, ingest  # noqa: E402
 from apps.finance import classify  # noqa: E402
+from apps.finance import invoice_reader  # noqa: E402
 from pathlib import Path  # noqa: E402
 
 
@@ -1341,6 +1342,9 @@ class ClassifyScreenTests(TestCase):
         body = page.content.decode()
         self.assertIn("לאיזו קטגוריה", body)
         self.assertIn("לזכור את זה לפעם הבאה", body)
+        # הרגע שבו מגלים שחסרה קטגוריה הוא הרגע שבו בוחרים אחת
+        self.assertIn("חסרה קטגוריה?", body)
+        self.assertIn("/admin/finance/category/", body)
 
     def test_applying_classifies_every_selected_row(self):
         self.post({"apply": "1", "category": str(self.fuel.pk), "remember": "1"})
@@ -1555,6 +1559,51 @@ class InvoiceScreenTests(TestCase):
         invoice = Invoice.objects.get(number="2026-014")
         self.assertTrue(invoice.document.name.endswith(".pdf"))
         self.assertTrue(Path(invoice.document.path).exists())
+
+    def test_attaching_the_pdf_is_enough(self):
+        """
+        השאלה שנשאלה: למה צריך להקליד את מה שכבר כתוב בחשבונית.
+
+        לא צריך. מצרפים ושומרים, והשדות נקראים מהקובץ עצמו.
+        """
+        from apps.core.pdf import html_to_pdf
+
+        page = self.client.post("/admin/finance/invoice/add/", {
+            "number": "", "client_name": "", "issued_on": "", "due_on": "",
+            "amount_before_vat": "", "vat_amount": "", "amount_total": "",
+            "currency": "ILS", "is_paid": "", "paid_on": "", "notes": "",
+            "document": SimpleUploadedFile(
+                "invoice.pdf", html_to_pdf(INVOICE_HTML),
+                content_type="application/pdf",
+            ),
+        }, follow=True)
+
+        invoice = Invoice.objects.get()
+        self.assertEqual(invoice.number, "274")
+        self.assertEqual(invoice.client_name, "Example Training Partners")
+        self.assertEqual(invoice.issued_on, date(2026, 5, 3))
+        self.assertEqual(invoice.amount_total, Decimal("4720.00"))
+        self.assertIn("נקרא מהקובץ", page.content.decode())
+
+    def test_a_file_it_cannot_read_says_exactly_what_to_type(self):
+        """
+        חשבונית סרוקה אינה ניתנת לקריאה, וזה צריך להיאמר במילים.
+
+        שבע שגיאות שדה נפרדות לא היו מסבירות למה הן שם.
+        """
+        page = self.client.post("/admin/finance/invoice/add/", {
+            "number": "", "client_name": "", "issued_on": "", "due_on": "",
+            "amount_before_vat": "", "vat_amount": "", "amount_total": "",
+            "currency": "ILS", "is_paid": "", "paid_on": "", "notes": "",
+            "document": SimpleUploadedFile(
+                "scan.pdf", b"%PDF-1.7 not really", content_type="application/pdf",
+            ),
+        })
+
+        self.assertFalse(Invoice.objects.exists())
+        body = page.content.decode()
+        self.assertIn("יש למלא ידנית", body)
+        self.assertIn("מספר חשבונית", body)
 
     def test_an_unpaid_invoice_says_when_it_will_count(self):
         page = self.client.post("/admin/finance/invoice/add/", self.form(
@@ -1855,3 +1904,176 @@ class SectorAndInstructorTests(IngestFixture):
         row = Transaction.objects.get()
         self.assertEqual(row.direction, Direction.INCOME)
         self.assertIsNone(row.category)
+
+
+# ----------------------------------------------------- קריאת חשבונית
+
+INVOICE_HTML = """
+<!doctype html><html dir="rtl" lang="he"><meta charset="utf-8">
+<body style="font-family:Arial">
+  <p>הופק ב 03/05/2026 09:14 | חשבונית מס 274 | עמוד 1 מתוך 1</p>
+  <p>לכבוד: 03/05/2026</p>
+  <p>Example Training Partners</p>
+  <p>ח.פ/ת.ז 512345678</p>
+  <p>לתשלום עד 02/06/2026</p>
+  <table>
+    <tr><td>מק"ט</td><td>כמות</td><td>פירוט</td><td>מחיר</td><td>סה"כ</td></tr>
+    <tr><td>1</td><td>1</td><td>יום הדרכה</td><td>&#8362;4,000.00</td>
+        <td>&#8362;4,000.00</td></tr>
+  </table>
+  <p>סה"כ &#8362;4,000.00</p>
+  <p>מע"מ 18% &#8362;720.00</p>
+  <p>סה"כ לתשלום &#8362;4,720.00</p>
+</body></html>
+"""
+
+
+class InvoiceReaderTests(TestCase):
+    """
+    קריאת הפרטים מתוך ה-PDF, במקום הקלדה.
+
+    השאלה שנשאלה: למה צריך להקליד את מה שכבר כתוב בחשבונית. התשובה
+    היא שלא צריך - אבל רק כל עוד הקריאה נשענת על המילים שהחשבונית
+    כותבת, ולא על מיקום בעמוד שישתנה בחשבונית הבאה.
+
+    הסכומים כאן מומצאים. חשבונית אמיתית נבדקה ביד, ואין ממנה דבר בקוד.
+    """
+
+    @classmethod
+    def setUpTestData(cls):
+        from apps.core.pdf import html_to_pdf
+
+        cls.payload = html_to_pdf(INVOICE_HTML, landscape=False)
+
+    def read(self):
+        return invoice_reader.read_invoice(self.payload)
+
+    def test_every_field_is_read_from_a_real_pdf(self):
+        read = self.read()
+
+        self.assertEqual(read.missing, [])
+        self.assertEqual(read.values["number"], "274")
+        self.assertEqual(read.values["issued_on"], date(2026, 5, 3))
+        self.assertEqual(read.values["due_on"], date(2026, 6, 2))
+
+    def test_the_total_is_the_one_that_includes_vat(self):
+        """
+        בחשבונית מופיעים שני סכומים שכתוב לידם «סה"כ».
+
+        ההבדל ביניהם הוא מילה אחת, והטעות כאן הייתה מורידה את ההכנסה
+        בשיעור המע"מ בלי שאיש ישים לב.
+        """
+        values = self.read().values
+
+        self.assertEqual(values["amount_total"], Decimal("4720.00"))
+        self.assertEqual(values["amount_before_vat"], Decimal("4000.00"))
+        self.assertEqual(values["vat_amount"], Decimal("720.00"))
+
+    def test_the_three_amounts_agree(self):
+        """המודל פוסל חשבונית שהסכומים שלה אינם מסתדרים."""
+        values = self.read().values
+
+        self.assertEqual(
+            values["amount_before_vat"] + values["vat_amount"],
+            values["amount_total"],
+        )
+
+    def test_the_client_is_taken_from_after_the_label(self):
+        """
+        שם הלקוח נקרא לפי המילה «לכבוד», ולא לפי מספר שורה.
+
+        בעמוד עצמו יושבים גם פרטי קוליס, ושורה קבועה הייתה מביאה
+        לפעמים אותם במקום את הלקוח.
+        """
+        self.assertEqual(
+            self.read().values["client_name"], "Example Training Partners",
+        )
+
+    def test_the_direction_is_decided_once_from_the_hebrew(self):
+        """
+        שתי תוכנות הפקה נבדקו, ושתיהן התנהגו הפוך זו מזו.
+
+        אצל האחת העברית יצאה בסדר קריאה והאנגלית הפוכה, ואצל השנייה
+        להפך. לכן הכיוון נקבע לפי העברית - שם אפשר לזהות אותו, כי
+        «חשבונית מס» הוא צירוף שידוע מראש - והלטינית מקבלת את ההפוך.
+        """
+        straight = "A.B.C Example Training Partners"
+        flipped = "Partners Training Example A.B.C"
+
+        # עברית בסדר קריאה -> הלטינית הפוכה, ויש להחזירה
+        self.assertEqual(
+            invoice_reader.in_reading_order(flipped, hebrew_is_reversed=False),
+            straight,
+        )
+        # עברית הפוכה -> הלטינית כבר בסדר קריאה
+        self.assertEqual(
+            invoice_reader.in_reading_order(straight, hebrew_is_reversed=False),
+            flipped,
+        )
+        self.assertEqual(
+            invoice_reader.in_reading_order(straight, hebrew_is_reversed=True),
+            straight,
+        )
+
+    def test_a_hebrew_name_follows_the_hebrew_direction(self):
+        self.assertEqual(
+            invoice_reader.in_reading_order("חברה לדוגמה בעמ", False),
+            "חברה לדוגמה בעמ",
+        )
+        self.assertEqual(
+            invoice_reader.in_reading_order("בעמ לדוגמה חברה", True),
+            "חברה לדוגמה בעמ",
+        )
+
+    def test_a_file_that_is_not_a_pdf_says_so(self):
+        with self.assertRaises(invoice_reader.InvoiceUnreadable) as caught:
+            invoice_reader.read_invoice(b"PK\x03\x04 not a pdf")
+        self.assertIn("אינו PDF", str(caught.exception))
+
+    def test_a_missing_amount_is_derived_and_not_guessed(self):
+        """שיעור המע"מ אינו מונח. סכום שלישי נגזר משניים שנמצאו."""
+        values = {"amount_total": Decimal("1180"), "vat_amount": Decimal("180")}
+        invoice_reader.fill_in_the_missing_amount(values)
+
+        self.assertEqual(values["amount_before_vat"], Decimal("1000"))
+
+
+class GettingToTheClassifyScreenTests(TestCase):
+    """
+    מהדוח אל המקום שבו אפשר לשנות.
+
+    הקלוזאפ הוא מסך קריאה. בלי קישור ממנו, מי שראה שורה שסווגה לא
+    נכון היה רואה אותה ולא יכול לגעת בה - ובמיוחד את השורות שנשארו
+    ללא סיווג, שהן בדיוק אלה שמחכות להחלטה.
+    """
+
+    def setUp(self):
+        self.client.force_login(User.objects.create_user(
+            username="finance-links", password="a-long-test-password",
+            is_staff=True, is_superuser=True, can_view_finance=True,
+        ))
+        self.car = Category.objects.get(name="רכב", parent__isnull=True)
+
+    def test_the_unclassified_page_links_to_where_they_can_be_classified(self):
+        page = self.client.get("/finance/unclassified/")
+
+        self.assertContains(page, "לסיווג ידני של השורות האלה")
+        self.assertContains(page, "category__isnull=True")
+
+    def test_a_category_page_links_to_its_own_rows(self):
+        page = self.client.get(f"/finance/category/{self.car.pk}/")
+
+        self.assertContains(page, f"category__id__exact={self.car.pk}")
+
+    def test_the_link_actually_opens_a_working_list(self):
+        """קישור שמוביל לשגיאה גרוע מאין קישור."""
+        page = self.client.get(
+            "/admin/finance/transaction/?category__isnull=True"
+        )
+        self.assertEqual(page.status_code, 200)
+
+    def test_the_loading_screen_links_to_the_categories(self):
+        """הקטגוריות ירדו מהתפריט, ולכן צריך דרך להגיע אליהן."""
+        page = self.client.get("/admin/finance/sourcefile/", follow=True)
+
+        self.assertContains(page, "/admin/finance/category/")

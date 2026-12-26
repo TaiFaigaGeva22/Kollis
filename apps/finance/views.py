@@ -20,6 +20,7 @@ from django.contrib.auth.views import redirect_to_login
 from django.core.exceptions import PermissionDenied
 from django.http import HttpResponse
 from django.shortcuts import get_object_or_404, render
+from django.urls import reverse
 from django.utils.text import slugify
 
 from apps.core.pdf import render_pdf, static_data_uri
@@ -230,6 +231,12 @@ def category_detail(request, category_id: int):
         "rows": rows,
         "total": sum((row.amount_ils for row in rows), reporting.ZERO),
         "title": f"{category.name} - פירוט",
+        # הקלוזאפ הוא מסך קריאה. מי שרוצה לשנות סיווג צריך דרך להגיע
+        # למסך שבו אפשר, ובלי הקישור הזה הוא לא היה מוצא אותה.
+        "classify_url": (
+            f"{reverse('admin:finance_transaction_changelist')}"
+            f"?category__id__exact={category.pk}"
+        ),
     })
 
 
@@ -251,4 +258,8 @@ def unclassified_detail(request):
         "rows": rows,
         "total": sum((row.amount_ils for row in rows), reporting.ZERO),
         "title": "ללא סיווג - פירוט",
+        "classify_url": (
+            f"{reverse('admin:finance_transaction_changelist')}"
+            f"?category__isnull=True"
+        ),
     })

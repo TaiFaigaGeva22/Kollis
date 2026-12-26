@@ -12,6 +12,9 @@
     חזרה לדשבורד
   </a>
   <span class="fin-pill is-on">{{ period_label }}</span>
+  {% if classify_url %}
+    <a class="fin-pill" href="{{ classify_url }}">לסיווג ידני של השורות האלה</a>
+  {% endif %}
 </div>
 
 <div class="fin-kpis">

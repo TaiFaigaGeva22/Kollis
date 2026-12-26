@@ -10,13 +10,17 @@
 במפורש, ולכן היא מאומתת בבדיקות ולא רק מתועדת כאן.
 """
 
+from decimal import Decimal
+
+from django import forms
 from django.contrib import admin, messages
+from django.core.exceptions import ValidationError
 from django.template.response import TemplateResponse
 from django.utils.html import format_html
 
 from apps.core.admin_utils import AMBER, GREEN, GREY, RED, tag
 
-from . import classify
+from . import classify, invoice_reader
 from .models import (
     Category,
     ClassificationRule,
@@ -475,6 +479,77 @@ class TransactionAdmin(HiddenFromTheMenu, FinanceGated):
 
 # ------------------------------------------------------------- חשבוניות
 
+# ------------------------------------------------------------- חשבוניות
+
+class InvoiceForm(forms.ModelForm):
+    """
+    הטופס שקורא את החשבונית במקום שיקלידו אותה.
+
+    שבעת השדות אינם נדרשים בטופס עצמו, כי הם נקראים מה-PDF. מה שלא
+    נקרא נדרש בהודעה שאומרת בדיוק אילו שדות חסרים, ולא בשבע שגיאות
+    נפרדות שאינן מסבירות למה הן שם.
+
+    הערך שנקרא הוא טיוטה: הוא מוצג בטופס, ומי שמעלה את הקובץ רואה
+    אותו לפני השמירה. ההכנסה נכנסת לדוח רק כשמסמנים «שולמה», ולכן
+    יש צעד נוסף שבו אדם מאשר את הסכום.
+    """
+
+    READ_FROM_THE_FILE = (
+        "number", "client_name", "issued_on", "due_on",
+        "amount_before_vat", "vat_amount", "amount_total",
+    )
+
+    class Meta:
+        model = Invoice
+        fields = "__all__"
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.read_from_the_file: list[str] = []
+        self.could_not_read = ""
+
+        for name in self.READ_FROM_THE_FILE:
+            if name in self.fields:
+                self.fields[name].required = False
+
+    def clean(self):
+        cleaned = super().clean()
+        document = cleaned.get("document")
+
+        # רק קובץ שהועלה עכשיו נקרא. חשבונית שנפתחת לעריכה מחזיקה
+        # קובץ שכבר נקרא, ואין טעם לקרוא אותו שוב בכל שמירה.
+        if hasattr(document, "read"):
+            try:
+                payload = document.read()
+                document.seek(0)
+                read = invoice_reader.read_invoice(payload)
+            except invoice_reader.InvoiceUnreadable as problem:
+                self.could_not_read = str(problem)
+            else:
+                for name, value in read.values.items():
+                    if not cleaned.get(name):
+                        cleaned[name] = value
+                        self.read_from_the_file.append(name)
+
+        required = ("number", "client_name", "issued_on", "amount_total")
+        missing = [
+            str(self.fields[name].label or name)
+            for name in required if not cleaned.get(name)
+        ]
+        if missing:
+            opening = self.could_not_read or "לא כל הפרטים נקראו מהקובץ."
+            raise ValidationError(
+                f"{opening} יש למלא ידנית: {', '.join(missing)}."
+            )
+
+        # המע"מ והסכום לפני מע"מ נגזרים זה מזה. המודל בודק שהשלושה
+        # מסתדרים, ולכן השלמה חלקית הייתה נפסלת שם בלי הסבר.
+        invoice_reader.fill_in_the_missing_amount(cleaned)
+        cleaned.setdefault("amount_before_vat", cleaned.get("amount_total"))
+        cleaned.setdefault("vat_amount", Decimal("0"))
+        return cleaned
+
+
 @admin.register(Invoice)
 class InvoiceAdmin(HiddenFromTheMenu, FinanceGated):
     list_display = ("number", "client_name", "issued_on", "total", "payment",
@@ -482,18 +557,21 @@ class InvoiceAdmin(HiddenFromTheMenu, FinanceGated):
     list_filter = ("is_paid", "currency")
     search_fields = ("number", "client_name", "notes")
     date_hierarchy = "issued_on"
+    form = InvoiceForm
     readonly_fields = ("transaction",)
     fieldsets = (
         ("החשבונית", {
             "fields": ("document", "number", "client_name", "issued_on",
                        "due_on"),
-            "description": "לצרף את ה-PDF ולמלא ארבעה שדות. הקובץ נשמר "
-                           "ואפשר לפתוח אותו מכאן בכל עת.",
+            "description": "לצרף את ה-PDF ולשמור. המספר, הלקוח, התאריכים "
+                           "והסכומים נקראים מהקובץ עצמו. מה שלא נקרא "
+                           "יידרש בהודעה, ומה שנקרא אפשר לתקן כאן.",
         }),
         ("הסכומים", {
             "fields": ("amount_before_vat", "vat_amount", "amount_total",
                        "currency"),
-            "description": "הסכום הכולל נבדק מול הסכום לפני מע\"מ ועוד המע\"מ.",
+            "description": "נקראים מהחשבונית. הסכום הכולל נבדק מול הסכום "
+                           "לפני מע\"מ ועוד המע\"מ.",
         }),
         ("התשלום", {
             "fields": ("is_paid", "paid_on", "transaction", "notes"),
@@ -514,6 +592,17 @@ class InvoiceAdmin(HiddenFromTheMenu, FinanceGated):
         מהם - מניעת הספירה הכפולה - אינו דבר שמישהו זוכר לבדוק.
         """
         super().save_model(request, obj, form, change)
+
+        read = getattr(form, "read_from_the_file", [])
+        if read:
+            names = ", ".join(
+                str(form.fields[name].label or name) for name in read
+            )
+            self.message_user(
+                request,
+                f"נקרא מהקובץ: {names}. כדאי לוודא מול החשבונית עצמה "
+                f"לפני סימון «שולמה».",
+            )
 
         transaction = obj.sync_transaction()
         if transaction is None:
