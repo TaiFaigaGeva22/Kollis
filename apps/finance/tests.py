@@ -38,9 +38,24 @@ class CategoryStructureTests(TestCase):
         self.fuel = Category.objects.get(name="דלק", parent=self.car)
 
     def test_the_seeded_tree_has_both_sides_of_the_report(self):
+        """
+        הקטגוריות הראשיות, בשמן ולא במספרן.
+
+        מספר לבדו אינו אומר אם נוספה הקטגוריה הנכונה. «אש"ל וכיבוד»
+        ו«רפואה ובריאות» נוספו אחרי שקליטה אמיתית הראתה שרוב השורות
+        שלא סווגו הגיעו מהענפים האלה.
+        """
         roots = Category.objects.filter(parent__isnull=True)
-        self.assertEqual(roots.filter(kind=Direction.EXPENSE).count(), 5)
-        self.assertEqual(roots.filter(kind=Direction.INCOME).count(), 1)
+
+        self.assertEqual(
+            set(roots.filter(kind=Direction.EXPENSE).values_list("name", flat=True)),
+            {"רכב", "מדריכים", "שוטפות", "טיסות", "ביטוחים",
+             'אש"ל וכיבוד', "רפואה ובריאות"},
+        )
+        self.assertEqual(
+            set(roots.filter(kind=Direction.INCOME).values_list("name", flat=True)),
+            {"הכנסות"},
+        )
 
     def test_vehicle_insurance_sits_under_vehicle_not_under_insurance(self):
         """ההחלטה שהתקבלה, מאומתת ולא רק מתועדת."""
@@ -1711,18 +1726,39 @@ class SectorAndInstructorTests(IngestFixture):
         self.assertEqual(row.category, self.fuel)
         self.assertEqual(result.by_sector, 1)
 
+    def test_meals_and_medical_have_a_home(self):
+        """
+        שני הענפים שהשאירו את רוב השורות ללא סיווג.
+
+        הקליטה הראשונה מקובץ אמיתי הראתה שכל השורות שלא סווגו הגיעו
+        מענפים שלא היה להם מקום בקטגוריות. אלה קיבלו בית.
+        """
+        _, result = self.read_card([
+            self.card_row("בית קפה כלשהו", "מסעדות"),
+            self.card_row("מרפאה כלשהי", "רפואה ובריאות"),
+        ])
+
+        found = {str(row.category) for row in Transaction.objects.all()}
+        self.assertEqual(found, {'אש"ל וכיבוד / מסעדות ואירוח', "רפואה ובריאות"})
+        self.assertEqual(result.by_sector, 2)
+
     def test_a_sector_with_no_matching_category_says_so(self):
         """
-        «מסעדות» אינו מופיע בקטגוריות שהוגדרו.
+        «שונות» אינו אומר דבר, ולכן אין לו קטגוריה.
 
-        ניחוש כאן היה מסווג בשקט ואיש לא היה בודק, ולכן השורה נשארת
-        ללא סיווג - וההודעה אומרת למה.
+        קטגוריה בשם הזה הייתה רק מעבירה את חוסר הידיעה אל תוך הדוח.
+        השורה נשארת ללא סיווג, וההודעה אומרת למה.
         """
-        _, result = self.read_card([self.card_row("בית קפה כלשהו", "מסעדות")])
+        _, result = self.read_card([self.card_row("ספק כלשהו", "שונות")])
 
         self.assertIsNone(Transaction.objects.get().category)
-        self.assertIn("מסעדות", result.summary)
+        self.assertIn("שונות", result.summary)
         self.assertIn("אין להם קטגוריה מתאימה", result.summary)
+
+    def test_the_abroad_rule_is_written_where_it_is_needed(self):
+        """אש"ל בחו"ל נשאר תחת «טיסות», והכלל כתוב בקטגוריה עצמה."""
+        meals = Category.objects.get(name='אש"ל וכיבוד', parent__isnull=True)
+        self.assertIn("טיסות", meals.notes)
 
     def test_a_sector_that_was_never_seen_is_reported_as_well(self):
         """חברת אשראי אחרת משתמשת במילים אחרות, וזה צריך להיאמר."""
