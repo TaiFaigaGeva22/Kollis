@@ -362,80 +362,39 @@ class NoAnswerLeakTests(ExamFixture):
         self.assertIn("התשובה הנכונה", body)
 
 
-class SeededBankTests(TestCase):
+class TheBankIsNotPinnedInTheRepository(TestCase):
     """
-    מאגר השאלות ההתחלתי, ומפתח התשובות שנמסר על ידי החברה.
+    מה שהיה כאן קודם, ולמה הוסר.
 
-    הבדיקה מקבעת את המפתח: שינוי שיסיט תשובה נכונה ייתפס כאן ולא
-    אחרי שחניך ייבחן.
+    כאן ישבה בדיקה שקיבעה את מפתח התשובות של מאגר החברה: לכל שאלה
+    האות הנכונה, בתוך קובץ הבדיקות. היא נועדה לתפוס שינוי שמסיט
+    תשובה - אבל מאגר הקוד ציבורי, והמפתח היה קריא בו.
+
+    המאגר עצמו יצא מהמאגר הזה, ולכן בדיקה על תוכנו אינה יכולה לשבת
+    בו. מה שנשאר נבדק ב-‎QuestionBankSeedTests‎: שהטעינה עובדת, שהיא
+    בטוחה להרצה חוזרת, ושמספר תשובה שאינו מצביע על אפשרות קיימת עוצר
+    אותה במקום לשמור שאלה בלי תשובה נכונה.
     """
 
-    ANSWER_KEY = {
-        "***": "***",
-        "***": "***",
-        "***": "***",
-        "***": "***",
-        "***": "***",
-        "***": "***",
-        "***": "***",
-        "***": "***",
-        "***": "***",
-        "***": "***",
-        # המבחן השני
-        "***": "***",
-        "***": "***",
-        "***": "***",
-        "***": "***",
-        "***": "***",
-        "***": "***",
-        "***": "***",
-        "***": "***",
-        "***": "***",
-        "***": "***",
-    }
+    def test_no_answer_letters_are_pinned_here(self):
+        """
+        הבדיקה ששומרת על ההחלטה.
 
-    def setUp(self):
-        from io import StringIO
+        בלי אותה, מפתח תשובות יכול לחזור לקובץ הזה בלי שאיש ישים לב.
+        """
+        import re
+        from pathlib import Path
 
-        from django.core.management import call_command
+        from django.conf import settings
 
-        call_command("seed_exam_questions", stdout=StringIO())
+        pinned = re.compile(r'^\s*"[^"]+":\s*"[\u05d0-\u05d3]",?\s*$')
+        text = (Path(settings.BASE_DIR) / "apps" / "exams" / "tests.py").read_text(
+            encoding="utf-8"
+        )
 
-    def _letter_of_correct(self, question):
-        letters = "אבגד"
-        ids = list(question.options.values_list("id", flat=True))
-        right = question.options.filter(is_correct=True).first()
-        return letters[ids.index(right.id)] if right else "?"
+        offenders = [line for line in text.splitlines() if pinned.match(line)]
 
-    def test_both_exams_are_loaded(self):
-        self.assertEqual(Question.objects.count(), 20)
-
-    def test_every_question_has_four_options(self):
-        for question in Question.objects.all():
-            with self.subTest(question=question.short_text):
-                self.assertEqual(question.options.count(), 4)
-
-    def test_the_answer_key_matches_what_the_company_gave(self):
-        for fragment, expected in self.ANSWER_KEY.items():
-            question = Question.objects.filter(text__contains=fragment).first()
-            with self.subTest(question=fragment):
-                self.assertIsNotNone(question, f"לא נמצאה שאלה שמכילה «{fragment}»")
-                self.assertEqual(self._letter_of_correct(question), expected)
-
-    def test_no_question_names_a_client(self):
-        """המאגר משמש כל לקוח, ולכן אסור שיוזכר בו לקוח מסוים."""
-        for question in Question.objects.all():
-            with self.subTest(question=question.short_text):
-                self.assertNotIn("רכבת", question.text)
-
-    def test_running_it_twice_changes_nothing(self):
-        from io import StringIO
-
-        from django.core.management import call_command
-
-        call_command("seed_exam_questions", stdout=StringIO())
-
-        self.assertEqual(Question.objects.count(), 20)
+        self.assertEqual(offenders, [], "מפתח תשובות חזר לקובץ הבדיקות.")
 
 
 class QuestionCopiedOnSaveTests(TestCase):

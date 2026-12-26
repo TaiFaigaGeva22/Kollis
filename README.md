@@ -8,7 +8,7 @@
 [![בדיקות](https://github.com/TaiFaigaGeva22/Kollis/actions/workflows/tests.yml/badge.svg)](https://github.com/TaiFaigaGeva22/Kollis/actions/workflows/tests.yml)
 ![Django](https://img.shields.io/badge/Django-6.1-0C4B33)
 ![Python](https://img.shields.io/badge/Python-3.14-3776AB)
-![Tests](https://img.shields.io/badge/tests-507%20passing-2E7D32)
+![Tests](https://img.shields.io/badge/tests-503%20passing-2E7D32)
 ![Hebrew](https://img.shields.io/badge/UI-Hebrew%20%C2%B7%20RTL-1E3527)
 
 </div>
@@ -240,7 +240,7 @@ python -m venv .venv
 .\.venv\Scripts\python.exe manage.py test
 ```
 
-**507 בדיקות אוטומטיות.** לא בדיקות לשם המספר - כל אחת נכתבה כדי לתפוס משהו
+**503 בדיקות אוטומטיות.** לא בדיקות לשם המספר - כל אחת נכתבה כדי לתפוס משהו
 שיכול להישבר אצל הלקוח:
 
 | תחום | מה נבדק |
