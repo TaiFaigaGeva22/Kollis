@@ -26,7 +26,7 @@ from dataclasses import dataclass
 
 from .models import Category, ClassificationRule, Direction, Transaction
 
-# טקסט קצר מדי תופס שורות שאינן קשורות: «רכב» היה בולע «רכבת ישראל».
+# טקסט קצר מדי תופס שורות שאינן קשורות: «רכב» היה בולע «רכבת».
 MINIMUM_PATTERN = 3
 
 

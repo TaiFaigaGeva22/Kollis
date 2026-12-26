@@ -18,11 +18,49 @@
   </div>
   <p class="kollis-load-note">
     דפי בנק וכרטיס נקראים לבד ונכנסים לדוח.
-    <a href="{% url 'admin:finance_invoice_changelist' %}">לרשימת החשבוניות</a>
-    &middot;
     <a href="{% url 'admin:finance_category_changelist' %}">לקטגוריות</a>
   </p>
 </div>
+
+{% comment %}
+  חשבונית אינה קובץ של תנועות אלא רשומת הכנסה אחת, ולכן אינה יכולה
+  לשבת ברשימה שמתחת. אבל מי שטען אותה כאן מחפש אותה כאן, ולכן היא
+  מופיעה בטבלה משלה באותו מסך.
+{% endcomment %}
+{% if invoice_count %}
+<div class="kollis-invoices">
+  <p class="kollis-invoices-title">
+    חשבוניות &middot; {{ invoice_count }} במערכת
+    <a href="{% url 'admin:finance_invoice_changelist' %}">לרשימה המלאה</a>
+  </p>
+  <table>
+    <thead>
+      <tr><th>מספר</th><th>לקוח</th><th>הופקה</th><th>סכום</th><th>בדוח</th></tr>
+    </thead>
+    <tbody>
+      {% for invoice in recent_invoices %}
+      <tr>
+        <td>
+          <a href="{% url 'admin:finance_invoice_change' invoice.pk %}">
+            {{ invoice.number }}
+          </a>
+        </td>
+        <td>{{ invoice.client_name }}</td>
+        <td>{{ invoice.issued_on|date:"d.m.y" }}</td>
+        <td>{{ invoice.amount_total|floatformat:0 }} {{ invoice.currency }}</td>
+        <td>
+          {% if invoice.is_paid %}
+            נכנסה כהכנסה
+          {% else %}
+            <span class="kollis-pending">טרם שולמה, אינה נספרת</span>
+          {% endif %}
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endif %}
 
 <style>
   .kollis-load {
@@ -52,5 +90,37 @@
     font-size: 13px;
     color: #5A635C;
   }
+
+  .kollis-invoices {
+    border: 1px solid #DDD6CE;
+    border-radius: 10px;
+    padding: 14px 16px;
+    margin: 0 0 18px;
+  }
+  .kollis-invoices-title {
+    margin: 0 0 10px;
+    font-weight: 700;
+    font-size: 14px;
+    color: #2B3630;
+  }
+  .kollis-invoices-title a {
+    font-weight: 400;
+    font-size: 13px;
+    margin-right: 8px;
+  }
+  .kollis-invoices table { width: 100%; border-collapse: collapse; }
+  .kollis-invoices th {
+    text-align: right;
+    font-size: 12px;
+    color: #5A635C;
+    padding: 4px 8px 6px;
+    border-bottom: 1px solid #DDD6CE;
+  }
+  .kollis-invoices td {
+    padding: 6px 8px;
+    font-size: 13px;
+    border-bottom: 1px solid #F0ECE7;
+  }
+  .kollis-pending { color: #8A6A3A; }
 </style>
 {% endblock %}

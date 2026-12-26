@@ -20,6 +20,8 @@ from django.utils.html import format_html
 
 from apps.core.admin_utils import AMBER, GREEN, GREY, RED, tag
 
+from apps.core.admin_mixins import SoftDeleteAdmin
+
 from . import classify, invoice_reader
 from .models import (
     Category,
@@ -34,7 +36,7 @@ from .models import (
 )
 
 
-class FinanceGated(admin.ModelAdmin):
+class FinanceGated(SoftDeleteAdmin, admin.ModelAdmin):
     """
     שער הגישה לכל מסך פיננסי.
 
@@ -186,6 +188,52 @@ class SourceFileAdmin(FinanceGated):
                        "uploaded_by"),
         }),
     )
+
+    def changelist_view(self, request, extra_context=None):
+        """
+        החשבוניות מוצגות באותו מסך, אף שהן טבלה אחרת.
+
+        חשבונית אינה קובץ של תנועות אלא רשומת הכנסה אחת, ולכן היא
+        אינה יכולה לשבת באותה רשימה. אבל מי שטען שלושה סוגי קבצים
+        מצפה לראות את שלושתם במקום שבו טען אותם, ולא לחפש מסך נוסף.
+        """
+        invoices = Invoice.objects.order_by("-issued_on", "-pk")[:10]
+        extra_context = {
+            **(extra_context or {}),
+            "recent_invoices": invoices,
+            "invoice_count": Invoice.objects.count(),
+        }
+        return super().changelist_view(request, extra_context)
+
+    # מחיקת קובץ לוקחת איתה את מה שנקרא ממנו. בלי זה היה נשאר בדוח
+    # מידע שאין לו עוד מקור, והעלאה מחדש של אותו קובץ הייתה מכפילה אותו.
+    def _remove(self, request, source):
+        rows = Transaction.objects.filter(source_file=source)
+        count = rows.count()
+        for row in rows:
+            row.soft_delete(by=request.user)
+        source.soft_delete(by=request.user)
+        return count
+
+    def delete_model(self, request, obj):
+        count = self._remove(request, obj)
+        if count:
+            self.message_user(
+                request,
+                f"נמחקו גם {count} התנועות שנקראו מהקובץ. "
+                f"אפשר להעלות אותו מחדש בלי שהשורות ייספרו פעמיים.",
+                messages.INFO,
+            )
+
+    def delete_queryset(self, request, queryset):
+        total = sum(self._remove(request, source) for source in queryset)
+        if total:
+            self.message_user(
+                request,
+                f"נמחקו גם {total} התנועות שנקראו מהקבצים. "
+                f"אפשר להעלות אותם מחדש בלי שהשורות ייספרו פעמיים.",
+                messages.INFO,
+            )
 
     @admin.display(description="מצב", ordering="status")
     def state(self, obj):

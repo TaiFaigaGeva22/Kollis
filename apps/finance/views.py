@@ -214,12 +214,18 @@ def category_detail(request, category_id: int):
     """
     period = resolve_period(request)
     category = get_object_or_404(
-        Category, pk=category_id, deleted_at__isnull=True, parent__isnull=True,
+        Category, pk=category_id, deleted_at__isnull=True,
     )
+
+    # תת-קטגוריה מראה את עצמה בלבד; קטגוריית אב אוספת גם את ילדיה.
+    # בלי ההבחנה הזאת לחיצה על «דלק» הייתה מחזירה את כל הרכב.
+    wanted = [category.pk]
+    if category.parent_id is None:
+        wanted += list(category.children.values_list("pk", flat=True))
 
     rows = (
         reporting.reportable(period["start"], period["end"])
-        .filter(category__in=[category.pk, *category.children.values_list("pk", flat=True)])
+        .filter(category__in=wanted)
         .select_related("category", "source_file")
         .order_by("-occurred_on", "-id")
     )

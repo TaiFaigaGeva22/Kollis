@@ -10,6 +10,8 @@ from django.contrib import admin, messages
 from django.db import models
 from django.urls import reverse
 
+from apps.core.admin_mixins import SoftDeleteAdmin
+
 from apps.core.admin_utils import (
     AMBER,
     GREEN,
@@ -73,7 +75,7 @@ class ImportQuestionsForm(forms.Form):
 
 
 @admin.register(Question)
-class QuestionAdmin(admin.ModelAdmin):
+class QuestionAdmin(SoftDeleteAdmin, admin.ModelAdmin):
     """
     מאגר השאלות, ללא שיוך ללקוח.
 

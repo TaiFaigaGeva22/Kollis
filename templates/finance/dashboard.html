@@ -105,11 +105,18 @@
       <tr><th>סעיף</th><th>סכום</th></tr>
     </thead>
     <tbody>
+      {% with from_date=period.start|date:"Y-m-d" to_date=period.end|date:"Y-m-d" %}
       <tr class="fin-section"><td>הכנסות</td><td>{{ report.income|shekels }} ₪</td></tr>
       {% for line in report.income_lines %}
-        <tr><td>{{ line.name }}</td><td>{{ line.amount|shekels }} ₪</td></tr>
+        <tr>
+          <td>{% include "finance/_pnl_name.html" %}</td>
+          <td>{{ line.amount|shekels }} ₪</td>
+        </tr>
         {% for child in line.children %}
-          <tr class="fin-child"><td>{{ child.name }}</td><td>{{ child.amount|shekels }} ₪</td></tr>
+          <tr class="fin-child">
+            <td>{% include "finance/_pnl_name.html" with line=child %}</td>
+            <td>{{ child.amount|shekels }} ₪</td>
+          </tr>
         {% endfor %}
       {% empty %}
         <tr><td colspan="2" class="fin-empty">לא נרשמו הכנסות בתקופה הזו.</td></tr>
@@ -118,21 +125,19 @@
       <tr class="fin-section"><td>הוצאות</td><td>{{ report.expense|shekels }} ₪</td></tr>
       {% for line in report.expense_lines %}
         <tr>
-          <td>
-            {% if line.category_id %}
-              <a href="{% url 'finance:category' line.category_id %}?from={{ period.start|date:'Y-m-d' }}&to={{ period.end|date:'Y-m-d' }}">{{ line.name }}</a>
-            {% else %}
-              <a href="{% url 'finance:unclassified' %}?from={{ period.start|date:'Y-m-d' }}&to={{ period.end|date:'Y-m-d' }}">{{ line.name }}</a>
-            {% endif %}
-          </td>
+          <td>{% include "finance/_pnl_name.html" %}</td>
           <td>{{ line.amount|shekels }} ₪</td>
         </tr>
         {% for child in line.children %}
-          <tr class="fin-child"><td>{{ child.name }}</td><td>{{ child.amount|shekels }} ₪</td></tr>
+          <tr class="fin-child">
+            <td>{% include "finance/_pnl_name.html" with line=child %}</td>
+            <td>{{ child.amount|shekels }} ₪</td>
+          </tr>
         {% endfor %}
       {% empty %}
         <tr><td colspan="2" class="fin-empty">לא נרשמו הוצאות בתקופה הזו.</td></tr>
       {% endfor %}
+      {% endwith %}
 
       <tr class="fin-bottom">
         <td>{% if report.profit < 0 %}הפסד{% else %}רווח{% endif %}</td>

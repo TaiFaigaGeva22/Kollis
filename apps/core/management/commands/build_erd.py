@@ -49,6 +49,33 @@ ENTITIES = {
     "TrainingSummary": ("סיכום אימון", ["training ↗", "status", "lessons",
                                          "trainee_summary", "instructor_summary",
                                          "include_criteria_averages"]),
+
+    # --- מבחנים ---
+    "Question":     ("שאלה במאגר", ["text", "category", "is_active", "order"]),
+    "QuestionOption": ("אפשרות במאגר", ["question ↗", "text", "is_correct", "order"]),
+    "Exam":         ("מבחן", ["training ↗", "title", "pass_mark", "status"]),
+    "ExamQuestion": ("שאלה במבחן", ["exam ↗", "question ↗", "text_snapshot", "order"]),
+    "ExamOption":   ("אפשרות במבחן", ["item ↗", "text_snapshot", "is_correct", "order"]),
+    "ExamLink":     ("קישור לקבוצה", ["exam ↗", "token", "sent_at", "expires_at",
+                                        "is_revoked"]),
+    "ExamAttempt":  ("מענה של חניך", ["link ↗", "trainee ↗", "full_name", "token",
+                                       "submitted_at", "score"]),
+    "ExamAnswer":   ("תשובה", ["attempt ↗", "item ↗", "chosen ↗"]),
+
+    # --- כספים ---
+    "Category":     ("קטגוריה בדוח", ["name", "kind", "parent ↗", "order", "is_active"]),
+    "SourceFile":   ("קובץ שנטען", ["kind", "upload", "original_name", "content_hash",
+                                     "period_start", "period_end", "status", "rows_read"]),
+    "Transaction":  ("תנועה", ["source_file ↗", "source_row", "occurred_on", "merchant",
+                                "direction", "amount", "currency", "amount_ils",
+                                "rate_used", "category ↗", "issuer_sector",
+                                "is_confirmed", "is_excluded"]),
+    "Invoice":      ("חשבונית", ["document", "number", "client_name", "issued_on",
+                                  "amount_before_vat", "vat_amount", "amount_total",
+                                  "is_paid", "paid_on", "transaction ↗"]),
+    "ClassificationRule": ("כלל סיווג שנלמד", ["pattern", "category ↗", "hits",
+                                                 "is_active"]),
+    "ExchangeRate": ("שער מטבע", ["currency", "rate_date", "rate", "fetched_from"]),
 }
 
 # עמודה, שורה בתוך העמודה
@@ -59,6 +86,13 @@ PLACES = {
     "Instructor": (2, 3),
     "FeedbackAssignment": (3, 0), "FeedbackResponse": (3, 1),
     "FeedbackRating": (3, 2), "FeedbackNote": (3, 3),
+
+    "Question": (4, 0), "QuestionOption": (4, 1), "Exam": (4, 2),
+    "ExamQuestion": (4, 3), "ExamOption": (4, 4),
+    "ExamLink": (5, 0), "ExamAttempt": (5, 1), "ExamAnswer": (5, 2),
+
+    "SourceFile": (6, 0), "Transaction": (6, 1), "Invoice": (6, 2),
+    "Category": (7, 0), "ClassificationRule": (7, 1), "ExchangeRate": (7, 2),
 }
 
 # (מקור, יעד, תווית)
@@ -78,6 +112,22 @@ EDGES = [
     ("Enrollment", "FeedbackResponse", "לכל חניך"),
     ("FeedbackResponse", "FeedbackRating", "דירוגים"),
     ("FeedbackResponse", "FeedbackNote", "דגשים"),
+
+    ("Question", "QuestionOption", "אפשרויות"),
+    ("Training", "Exam", "מבחן"),
+    ("Exam", "ExamQuestion", "שאלות"),
+    ("Question", "ExamQuestion", "נוסח מוקפא"),
+    ("ExamQuestion", "ExamOption", "אפשרויות"),
+    ("Exam", "ExamLink", "קישור"),
+    ("ExamLink", "ExamAttempt", "מענים"),
+    ("Trainee", "ExamAttempt", "נבחן"),
+    ("ExamAttempt", "ExamAnswer", "תשובות"),
+
+    ("SourceFile", "Transaction", "שורות"),
+    ("Category", "Transaction", "סיווג"),
+    ("Category", "Category", "תת-קטגוריה"),
+    ("Category", "ClassificationRule", "נלמד"),
+    ("Invoice", "Transaction", "זכות מקבילה"),
 ]
 
 COLOURS = {
@@ -85,6 +135,10 @@ COLOURS = {
     1: ("#E1F5EE", "#0F6E56"),   # אימונים וחניכים
     2: ("#EEEDFE", "#534AB7"),   # תבנית המשוב
     3: ("#FAEEDA", "#854F0B"),   # המילוי בפועל
+    4: ("#FDECEF", "#9B2242"),   # מאגר השאלות והמבחן
+    5: ("#FBE8F3", "#8C2F6B"),   # המענה של החניך
+    6: ("#E8F3E6", "#2E6B22"),   # הקבצים והתנועות
+    7: ("#EFEFEA", "#5A5A4A"),   # ההגדרות שמאחורי הסיווג
 }
 
 
@@ -94,7 +148,7 @@ def box_height(fields):
 
 def build():
     # גובה כל עמודה נצבר בנפרד, כדי שלא יהיו חפיפות
-    y_cursor = {c: 40 for c in range(4)}
+    y_cursor = {c: 40 for c in range(len(COLOURS))}
     placed = {}
     for name, (col, row) in sorted(PLACES.items(), key=lambda kv: (kv[1][0], kv[1][1])):
         fields = ENTITIES[name][1]

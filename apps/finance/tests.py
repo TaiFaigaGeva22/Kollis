@@ -1019,10 +1019,28 @@ class DrillDownTests(TestCase):
 
         self.assertNotContains(page, "חודש קודם")
 
-    def test_a_subcategory_cannot_be_opened_as_a_main_one(self):
-        answer = self.client.get(f"/finance/category/{self.fuel.pk}/")
+    def test_a_subcategory_opens_on_its_own(self):
+        """
+        קודם לכן נפתחה קטגוריית אב בלבד, ולחיצה על «דלק» החזירה 404.
+        הפילוח הוא הסיבה שבגללה יש תת-קטגוריות, ולכן הוא נפתח.
+        """
+        answer = self.client.get(
+            f"/finance/category/{self.fuel.pk}/?from=2026-05-01&to=2026-05-31"
+        )
 
-        self.assertEqual(answer.status_code, 404)
+        self.assertEqual(answer.status_code, 200)
+
+    def test_a_subcategory_shows_only_its_own_rows(self):
+        """אחרת לחיצה על «דלק» הייתה מחזירה את כל הרכב, והפילוח מיותר."""
+        expense(date(2026, 5, 3), "500", self.fuel, description="תחנת דלק")
+        expense(date(2026, 5, 4), "900", self.car, description="ביטוח חובה")
+
+        page = self.client.get(
+            f"/finance/category/{self.fuel.pk}/?from=2026-05-01&to=2026-05-31"
+        )
+
+        self.assertContains(page, "תחנת דלק")
+        self.assertNotContains(page, "ביטוח חובה")
 
     def test_the_unclassified_screen_lists_what_has_no_category(self):
         expense(date(2026, 5, 2), "300", None, description="משהו")
@@ -1285,7 +1303,7 @@ class LearningTheClassificationTests(TestCase):
         self.assertEqual(row.category, self.salaries)
 
     def test_a_pattern_too_short_to_be_safe_is_not_learned(self):
-        """«רכב» היה בולע «רכבת ישראל»."""
+        """«רכב» היה בולע «רכבת»."""
         self.assertIsNone(classify.learn(self.row("או"), self.fuel))
 
     def test_the_report_splits_once_the_rows_are_classified(self):
@@ -2077,3 +2095,214 @@ class GettingToTheClassifyScreenTests(TestCase):
         page = self.client.get("/admin/finance/sourcefile/", follow=True)
 
         self.assertContains(page, "/admin/finance/category/")
+
+
+class DeletingAFileTests(TestCase):
+    """
+    מחיקת קובץ במסך הניהול.
+
+    שתי בעיות נבדקות כאן. הראשונה: מחיקה אמיתית של קובץ שתנועות
+    מצביעות עליו נכשלה בהודעה באנגלית מתוך מסד הנתונים, ולא היה אפשר
+    להסיר אותו כלל. השנייה: ‎README‎ מבטיח ששום דבר אינו נמחק באמת,
+    ושום מסך לא קרא ל-‎soft_delete()‎, ולכן ההבטחה לא התקיימה.
+    """
+
+    LIST = "/admin/finance/sourcefile/"
+
+    def setUp(self):
+        self.owner = User.objects.create_user(
+            username="finance-delete", password="a-long-test-password",
+            is_staff=True, is_superuser=True, can_view_finance=True,
+        )
+        self.client.force_login(self.owner)
+
+        self.source = SourceFile.objects.create(
+            kind=SourceKind.BANK, original_name="מאי.xlsx",
+            status=SourceStatus.PARSED,
+        )
+        self.row = Transaction.objects.create(
+            source_file=self.source, source_row=1,
+            occurred_on=date(2026, 5, 1), merchant="תחנת דלק",
+            direction=Direction.EXPENSE,
+            amount=Decimal("200.00"), amount_ils=Decimal("200.00"),
+        )
+
+    def _delete(self):
+        return self.client.post(self.LIST, {
+            "action": "delete_selected",
+            "_selected_action": [str(self.source.pk)],
+            "post": "yes",
+        }, follow=True)
+
+    def test_a_file_with_rows_can_be_deleted(self):
+        """קודם לכן המחיקה נחסמה בגלל התנועות שמצביעות על הקובץ."""
+        page = self._delete()
+
+        self.assertEqual(page.status_code, 200)
+        self.assertFalse(SourceFile.objects.filter(pk=self.source.pk).exists())
+
+    def test_nothing_is_really_erased(self):
+        """ההבטחה ב-README: הרשומה מסומנת ונשמרת."""
+        self._delete()
+
+        self.source.refresh_from_db()
+        self.assertTrue(self.source.is_deleted)
+        self.assertIsNotNone(self.source.deleted_at)
+        self.assertEqual(self.source.deleted_by, self.owner)
+
+    def test_the_rows_go_with_the_file(self):
+        """
+        אחרת היה נשאר בדוח מידע שאין לו מקור, והעלאה מחדש של אותו
+        קובץ הייתה מכפילה אותו.
+        """
+        self._delete()
+
+        self.assertFalse(Transaction.objects.filter(pk=self.row.pk).exists())
+        self.assertTrue(Transaction.all_objects.filter(pk=self.row.pk).exists())
+
+    def test_the_message_says_how_many_rows_went_with_it(self):
+        """בלי זה המחיקה נראית חלקית, ולא ברור אם הדוח התעדכן."""
+        page = self._delete()
+
+        self.assertContains(page, "1 התנועות שנקראו")
+
+    def test_uploading_the_same_file_again_does_not_double_count(self):
+        """הסיבה שבגללה התנועות נמחקות יחד עם הקובץ."""
+        self._delete()
+        again = SourceFile.objects.create(
+            kind=SourceKind.BANK, original_name="מאי.xlsx",
+            status=SourceStatus.PARSED,
+        )
+        Transaction.objects.create(
+            source_file=again, source_row=1,
+            occurred_on=date(2026, 5, 1), merchant="תחנת דלק",
+            direction=Direction.EXPENSE,
+            amount=Decimal("200.00"), amount_ils=Decimal("200.00"),
+        )
+
+        self.assertEqual(Transaction.objects.count(), 1)
+
+
+class InvoicesOnTheLoadingScreenTests(TestCase):
+    """
+    שלושת סוגי הקבצים נטענים במסך אחד, ולכן נראים במסך אחד.
+
+    חשבונית יושבת בטבלה אחרת מדפי הבנק, ולכן היא לא הופיעה ברשימה
+    שמתחת לכפתורים. מי שטען חשבונית חיפש אותה במקום שבו טען אותה,
+    ולא מצא.
+    """
+
+    LIST = "/admin/finance/sourcefile/"
+
+    def setUp(self):
+        self.owner = User.objects.create_user(
+            username="finance-loading", password="a-long-test-password",
+            is_staff=True, is_superuser=True, can_view_finance=True,
+        )
+        self.client.force_login(self.owner)
+
+    def _invoice(self, number="301", paid=False):
+        return Invoice.objects.create(
+            number=number, client_name="לקוח לדוגמה",
+            issued_on=date(2026, 5, 4),
+            amount_before_vat=Decimal("1000.00"),
+            vat_amount=Decimal("180.00"),
+            amount_total=Decimal("1180.00"),
+            is_paid=paid,
+            paid_on=date(2026, 5, 20) if paid else None,
+        )
+
+    def test_an_invoice_shows_where_it_was_uploaded(self):
+        self._invoice()
+
+        page = self.client.get(self.LIST)
+
+        self.assertContains(page, "301")
+        self.assertContains(page, "לקוח לדוגמה")
+
+    def test_an_unpaid_invoice_says_it_is_not_counted(self):
+        """אחרת הוא נראה כהכנסה שנרשמה, והדוח לא יסתדר עם המסך."""
+        self._invoice(paid=False)
+
+        page = self.client.get(self.LIST)
+
+        self.assertContains(page, "טרם שולמה, אינה נספרת")
+
+    def test_a_paid_invoice_says_it_entered_the_report(self):
+        self._invoice(paid=True)
+
+        page = self.client.get(self.LIST)
+
+        self.assertContains(page, "נכנסה כהכנסה")
+
+    def test_the_table_is_absent_when_there_are_no_invoices(self):
+        """טבלה ריקה היא רעש, והמסך אמור להיות קצר."""
+        page = self.client.get(self.LIST)
+
+        self.assertNotContains(page, "לרשימה המלאה")
+
+    def test_the_invoice_opens_from_the_screen(self):
+        invoice = self._invoice()
+
+        page = self.client.get(self.LIST)
+
+        self.assertContains(page, f"/admin/finance/invoice/{invoice.pk}/change/")
+
+
+class IncomeDrillDownTests(TestCase):
+    """
+    הקלוזאפ בדוח הרווח וההפסד, בשני הצדדים.
+
+    שורות ההוצאה היו קישורים ושורות ההכנסה לא, ולכן אי אפשר היה
+    לראות מה מרכיב את ההכנסה. זה לא היה שיקול - הקישור פשוט נכתב
+    בצד אחד בלבד.
+    """
+
+    def setUp(self):
+        self.owner = User.objects.create_user(
+            username="finance-income", password="a-long-test-password",
+            is_staff=True, can_view_finance=True,
+        )
+        self.client.force_login(self.owner)
+        self.income = Category.objects.get(name="הכנסות", parent__isnull=True)
+
+    def test_the_income_line_is_a_link(self):
+        Transaction.objects.create(
+            occurred_on=date(2026, 5, 10), merchant="לקוח",
+            description="חשבונית 300", direction=Direction.INCOME,
+            amount=Decimal("5000.00"), amount_ils=Decimal("5000.00"),
+            category=self.income, is_confirmed=True,
+        )
+
+        page = self.client.get("/finance/?from=2026-05-01&to=2026-05-31")
+
+        self.assertContains(page, f"/finance/category/{self.income.pk}/")
+
+    def test_the_income_closeup_opens(self):
+        Transaction.objects.create(
+            occurred_on=date(2026, 5, 10), merchant="לקוח",
+            description="חשבונית 300", direction=Direction.INCOME,
+            amount=Decimal("5000.00"), amount_ils=Decimal("5000.00"),
+            category=self.income, is_confirmed=True,
+        )
+
+        page = self.client.get(
+            f"/finance/category/{self.income.pk}/?from=2026-05-01&to=2026-05-31"
+        )
+
+        self.assertEqual(page.status_code, 200)
+        self.assertContains(page, "חשבונית 300")
+
+    def test_a_subcategory_line_is_a_link_too(self):
+        """הפילוח הוא הסיבה שבגללה יש תת-קטגוריות."""
+        fuel = Category.objects.get(name="דלק")
+        Transaction.objects.create(
+            occurred_on=date(2026, 5, 10), merchant="תחנת דלק",
+            direction=Direction.EXPENSE,
+            amount=Decimal("200.00"), amount_ils=Decimal("200.00"),
+            category=fuel, is_confirmed=True,
+        )
+
+        page = self.client.get("/finance/?from=2026-05-01&to=2026-05-31")
+
+        self.assertContains(page, f"/finance/category/{fuel.pk}/")

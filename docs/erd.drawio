@@ -96,6 +96,90 @@
         <mxCell id="FeedbackNote_f" value="response ↗&#10;note_type&#10;text&#10;order" style="text;html=1;align=left;verticalAlign=top;spacingLeft=10;spacingTop=4;fontSize=12;fontColor=#4A544D;strokeColor=none;fillColor=none;" vertex="1" parent="FeedbackNote">
           <mxGeometry y="32" width="230" height="96" as="geometry" />
         </mxCell>
+        <mxCell id="Question" value="Question  ·  שאלה במאגר" style="swimlane;html=1;startSize=32;fontSize=13;fontStyle=1;fillColor=#FDECEF;strokeColor=#9B2242;fontColor=#1A231D;rounded=1;arcSize=6;swimlaneFillColor=#FFFFFF;verticalAlign=middle;align=center;" vertex="1" parent="1">
+          <mxGeometry x="1320" y="40" width="230" height="128" as="geometry" />
+        </mxCell>
+        <mxCell id="Question_f" value="text&#10;category&#10;is_active&#10;order" style="text;html=1;align=left;verticalAlign=top;spacingLeft=10;spacingTop=4;fontSize=12;fontColor=#4A544D;strokeColor=none;fillColor=none;" vertex="1" parent="Question">
+          <mxGeometry y="32" width="230" height="96" as="geometry" />
+        </mxCell>
+        <mxCell id="QuestionOption" value="QuestionOption  ·  אפשרות במאגר" style="swimlane;html=1;startSize=32;fontSize=13;fontStyle=1;fillColor=#FDECEF;strokeColor=#9B2242;fontColor=#1A231D;rounded=1;arcSize=6;swimlaneFillColor=#FFFFFF;verticalAlign=middle;align=center;" vertex="1" parent="1">
+          <mxGeometry x="1320" y="208" width="230" height="128" as="geometry" />
+        </mxCell>
+        <mxCell id="QuestionOption_f" value="question ↗&#10;text&#10;is_correct&#10;order" style="text;html=1;align=left;verticalAlign=top;spacingLeft=10;spacingTop=4;fontSize=12;fontColor=#4A544D;strokeColor=none;fillColor=none;" vertex="1" parent="QuestionOption">
+          <mxGeometry y="32" width="230" height="96" as="geometry" />
+        </mxCell>
+        <mxCell id="Exam" value="Exam  ·  מבחן" style="swimlane;html=1;startSize=32;fontSize=13;fontStyle=1;fillColor=#FDECEF;strokeColor=#9B2242;fontColor=#1A231D;rounded=1;arcSize=6;swimlaneFillColor=#FFFFFF;verticalAlign=middle;align=center;" vertex="1" parent="1">
+          <mxGeometry x="1320" y="376" width="230" height="128" as="geometry" />
+        </mxCell>
+        <mxCell id="Exam_f" value="training ↗&#10;title&#10;pass_mark&#10;status" style="text;html=1;align=left;verticalAlign=top;spacingLeft=10;spacingTop=4;fontSize=12;fontColor=#4A544D;strokeColor=none;fillColor=none;" vertex="1" parent="Exam">
+          <mxGeometry y="32" width="230" height="96" as="geometry" />
+        </mxCell>
+        <mxCell id="ExamQuestion" value="ExamQuestion  ·  שאלה במבחן" style="swimlane;html=1;startSize=32;fontSize=13;fontStyle=1;fillColor=#FDECEF;strokeColor=#9B2242;fontColor=#1A231D;rounded=1;arcSize=6;swimlaneFillColor=#FFFFFF;verticalAlign=middle;align=center;" vertex="1" parent="1">
+          <mxGeometry x="1320" y="544" width="230" height="128" as="geometry" />
+        </mxCell>
+        <mxCell id="ExamQuestion_f" value="exam ↗&#10;question ↗&#10;text_snapshot&#10;order" style="text;html=1;align=left;verticalAlign=top;spacingLeft=10;spacingTop=4;fontSize=12;fontColor=#4A544D;strokeColor=none;fillColor=none;" vertex="1" parent="ExamQuestion">
+          <mxGeometry y="32" width="230" height="96" as="geometry" />
+        </mxCell>
+        <mxCell id="ExamOption" value="ExamOption  ·  אפשרות במבחן" style="swimlane;html=1;startSize=32;fontSize=13;fontStyle=1;fillColor=#FDECEF;strokeColor=#9B2242;fontColor=#1A231D;rounded=1;arcSize=6;swimlaneFillColor=#FFFFFF;verticalAlign=middle;align=center;" vertex="1" parent="1">
+          <mxGeometry x="1320" y="712" width="230" height="128" as="geometry" />
+        </mxCell>
+        <mxCell id="ExamOption_f" value="item ↗&#10;text_snapshot&#10;is_correct&#10;order" style="text;html=1;align=left;verticalAlign=top;spacingLeft=10;spacingTop=4;fontSize=12;fontColor=#4A544D;strokeColor=none;fillColor=none;" vertex="1" parent="ExamOption">
+          <mxGeometry y="32" width="230" height="96" as="geometry" />
+        </mxCell>
+        <mxCell id="ExamLink" value="ExamLink  ·  קישור לקבוצה" style="swimlane;html=1;startSize=32;fontSize=13;fontStyle=1;fillColor=#FBE8F3;strokeColor=#8C2F6B;fontColor=#1A231D;rounded=1;arcSize=6;swimlaneFillColor=#FFFFFF;verticalAlign=middle;align=center;" vertex="1" parent="1">
+          <mxGeometry x="1640" y="40" width="230" height="150" as="geometry" />
+        </mxCell>
+        <mxCell id="ExamLink_f" value="exam ↗&#10;token&#10;sent_at&#10;expires_at&#10;is_revoked" style="text;html=1;align=left;verticalAlign=top;spacingLeft=10;spacingTop=4;fontSize=12;fontColor=#4A544D;strokeColor=none;fillColor=none;" vertex="1" parent="ExamLink">
+          <mxGeometry y="32" width="230" height="118" as="geometry" />
+        </mxCell>
+        <mxCell id="ExamAttempt" value="ExamAttempt  ·  מענה של חניך" style="swimlane;html=1;startSize=32;fontSize=13;fontStyle=1;fillColor=#FBE8F3;strokeColor=#8C2F6B;fontColor=#1A231D;rounded=1;arcSize=6;swimlaneFillColor=#FFFFFF;verticalAlign=middle;align=center;" vertex="1" parent="1">
+          <mxGeometry x="1640" y="230" width="230" height="172" as="geometry" />
+        </mxCell>
+        <mxCell id="ExamAttempt_f" value="link ↗&#10;trainee ↗&#10;full_name&#10;token&#10;submitted_at&#10;score" style="text;html=1;align=left;verticalAlign=top;spacingLeft=10;spacingTop=4;fontSize=12;fontColor=#4A544D;strokeColor=none;fillColor=none;" vertex="1" parent="ExamAttempt">
+          <mxGeometry y="32" width="230" height="140" as="geometry" />
+        </mxCell>
+        <mxCell id="ExamAnswer" value="ExamAnswer  ·  תשובה" style="swimlane;html=1;startSize=32;fontSize=13;fontStyle=1;fillColor=#FBE8F3;strokeColor=#8C2F6B;fontColor=#1A231D;rounded=1;arcSize=6;swimlaneFillColor=#FFFFFF;verticalAlign=middle;align=center;" vertex="1" parent="1">
+          <mxGeometry x="1640" y="442" width="230" height="106" as="geometry" />
+        </mxCell>
+        <mxCell id="ExamAnswer_f" value="attempt ↗&#10;item ↗&#10;chosen ↗" style="text;html=1;align=left;verticalAlign=top;spacingLeft=10;spacingTop=4;fontSize=12;fontColor=#4A544D;strokeColor=none;fillColor=none;" vertex="1" parent="ExamAnswer">
+          <mxGeometry y="32" width="230" height="74" as="geometry" />
+        </mxCell>
+        <mxCell id="SourceFile" value="SourceFile  ·  קובץ שנטען" style="swimlane;html=1;startSize=32;fontSize=13;fontStyle=1;fillColor=#E8F3E6;strokeColor=#2E6B22;fontColor=#1A231D;rounded=1;arcSize=6;swimlaneFillColor=#FFFFFF;verticalAlign=middle;align=center;" vertex="1" parent="1">
+          <mxGeometry x="1960" y="40" width="230" height="216" as="geometry" />
+        </mxCell>
+        <mxCell id="SourceFile_f" value="kind&#10;upload&#10;original_name&#10;content_hash&#10;period_start&#10;period_end&#10;status&#10;rows_read" style="text;html=1;align=left;verticalAlign=top;spacingLeft=10;spacingTop=4;fontSize=12;fontColor=#4A544D;strokeColor=none;fillColor=none;" vertex="1" parent="SourceFile">
+          <mxGeometry y="32" width="230" height="184" as="geometry" />
+        </mxCell>
+        <mxCell id="Transaction" value="Transaction  ·  תנועה" style="swimlane;html=1;startSize=32;fontSize=13;fontStyle=1;fillColor=#E8F3E6;strokeColor=#2E6B22;fontColor=#1A231D;rounded=1;arcSize=6;swimlaneFillColor=#FFFFFF;verticalAlign=middle;align=center;" vertex="1" parent="1">
+          <mxGeometry x="1960" y="296" width="230" height="326" as="geometry" />
+        </mxCell>
+        <mxCell id="Transaction_f" value="source_file ↗&#10;source_row&#10;occurred_on&#10;merchant&#10;direction&#10;amount&#10;currency&#10;amount_ils&#10;rate_used&#10;category ↗&#10;issuer_sector&#10;is_confirmed&#10;is_excluded" style="text;html=1;align=left;verticalAlign=top;spacingLeft=10;spacingTop=4;fontSize=12;fontColor=#4A544D;strokeColor=none;fillColor=none;" vertex="1" parent="Transaction">
+          <mxGeometry y="32" width="230" height="294" as="geometry" />
+        </mxCell>
+        <mxCell id="Invoice" value="Invoice  ·  חשבונית" style="swimlane;html=1;startSize=32;fontSize=13;fontStyle=1;fillColor=#E8F3E6;strokeColor=#2E6B22;fontColor=#1A231D;rounded=1;arcSize=6;swimlaneFillColor=#FFFFFF;verticalAlign=middle;align=center;" vertex="1" parent="1">
+          <mxGeometry x="1960" y="662" width="230" height="260" as="geometry" />
+        </mxCell>
+        <mxCell id="Invoice_f" value="document&#10;number&#10;client_name&#10;issued_on&#10;amount_before_vat&#10;vat_amount&#10;amount_total&#10;is_paid&#10;paid_on&#10;transaction ↗" style="text;html=1;align=left;verticalAlign=top;spacingLeft=10;spacingTop=4;fontSize=12;fontColor=#4A544D;strokeColor=none;fillColor=none;" vertex="1" parent="Invoice">
+          <mxGeometry y="32" width="230" height="228" as="geometry" />
+        </mxCell>
+        <mxCell id="Category" value="Category  ·  קטגוריה בדוח" style="swimlane;html=1;startSize=32;fontSize=13;fontStyle=1;fillColor=#EFEFEA;strokeColor=#5A5A4A;fontColor=#1A231D;rounded=1;arcSize=6;swimlaneFillColor=#FFFFFF;verticalAlign=middle;align=center;" vertex="1" parent="1">
+          <mxGeometry x="2280" y="40" width="230" height="150" as="geometry" />
+        </mxCell>
+        <mxCell id="Category_f" value="name&#10;kind&#10;parent ↗&#10;order&#10;is_active" style="text;html=1;align=left;verticalAlign=top;spacingLeft=10;spacingTop=4;fontSize=12;fontColor=#4A544D;strokeColor=none;fillColor=none;" vertex="1" parent="Category">
+          <mxGeometry y="32" width="230" height="118" as="geometry" />
+        </mxCell>
+        <mxCell id="ClassificationRule" value="ClassificationRule  ·  כלל סיווג שנלמד" style="swimlane;html=1;startSize=32;fontSize=13;fontStyle=1;fillColor=#EFEFEA;strokeColor=#5A5A4A;fontColor=#1A231D;rounded=1;arcSize=6;swimlaneFillColor=#FFFFFF;verticalAlign=middle;align=center;" vertex="1" parent="1">
+          <mxGeometry x="2280" y="230" width="230" height="128" as="geometry" />
+        </mxCell>
+        <mxCell id="ClassificationRule_f" value="pattern&#10;category ↗&#10;hits&#10;is_active" style="text;html=1;align=left;verticalAlign=top;spacingLeft=10;spacingTop=4;fontSize=12;fontColor=#4A544D;strokeColor=none;fillColor=none;" vertex="1" parent="ClassificationRule">
+          <mxGeometry y="32" width="230" height="96" as="geometry" />
+        </mxCell>
+        <mxCell id="ExchangeRate" value="ExchangeRate  ·  שער מטבע" style="swimlane;html=1;startSize=32;fontSize=13;fontStyle=1;fillColor=#EFEFEA;strokeColor=#5A5A4A;fontColor=#1A231D;rounded=1;arcSize=6;swimlaneFillColor=#FFFFFF;verticalAlign=middle;align=center;" vertex="1" parent="1">
+          <mxGeometry x="2280" y="398" width="230" height="128" as="geometry" />
+        </mxCell>
+        <mxCell id="ExchangeRate_f" value="currency&#10;rate_date&#10;rate&#10;fetched_from" style="text;html=1;align=left;verticalAlign=top;spacingLeft=10;spacingTop=4;fontSize=12;fontColor=#4A544D;strokeColor=none;fillColor=none;" vertex="1" parent="ExchangeRate">
+          <mxGeometry y="32" width="230" height="96" as="geometry" />
+        </mxCell>
         <mxCell id="e1" value="פרויקטים" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;startArrow=ERone;startFill=0;endArrow=ERoneToMany;endFill=0;strokeColor=#69727D;fontSize=11;fontColor=#4A544D;" edge="1" parent="1" source="Client" target="Project">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
@@ -139,6 +223,48 @@
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
         <mxCell id="e15" value="דגשים" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;startArrow=ERone;startFill=0;endArrow=ERoneToMany;endFill=0;strokeColor=#69727D;fontSize=11;fontColor=#4A544D;" edge="1" parent="1" source="FeedbackResponse" target="FeedbackNote">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e16" value="אפשרויות" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;startArrow=ERone;startFill=0;endArrow=ERoneToMany;endFill=0;strokeColor=#69727D;fontSize=11;fontColor=#4A544D;" edge="1" parent="1" source="Question" target="QuestionOption">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e17" value="מבחן" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;startArrow=ERone;startFill=0;endArrow=ERoneToMany;endFill=0;strokeColor=#69727D;fontSize=11;fontColor=#4A544D;" edge="1" parent="1" source="Training" target="Exam">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e18" value="שאלות" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;startArrow=ERone;startFill=0;endArrow=ERoneToMany;endFill=0;strokeColor=#69727D;fontSize=11;fontColor=#4A544D;" edge="1" parent="1" source="Exam" target="ExamQuestion">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e19" value="נוסח מוקפא" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;startArrow=ERone;startFill=0;endArrow=ERoneToMany;endFill=0;strokeColor=#69727D;fontSize=11;fontColor=#4A544D;" edge="1" parent="1" source="Question" target="ExamQuestion">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e20" value="אפשרויות" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;startArrow=ERone;startFill=0;endArrow=ERoneToMany;endFill=0;strokeColor=#69727D;fontSize=11;fontColor=#4A544D;" edge="1" parent="1" source="ExamQuestion" target="ExamOption">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e21" value="קישור" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;startArrow=ERone;startFill=0;endArrow=ERoneToMany;endFill=0;strokeColor=#69727D;fontSize=11;fontColor=#4A544D;" edge="1" parent="1" source="Exam" target="ExamLink">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e22" value="מענים" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;startArrow=ERone;startFill=0;endArrow=ERoneToMany;endFill=0;strokeColor=#69727D;fontSize=11;fontColor=#4A544D;" edge="1" parent="1" source="ExamLink" target="ExamAttempt">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e23" value="נבחן" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;startArrow=ERone;startFill=0;endArrow=ERoneToMany;endFill=0;strokeColor=#69727D;fontSize=11;fontColor=#4A544D;" edge="1" parent="1" source="Trainee" target="ExamAttempt">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e24" value="תשובות" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;startArrow=ERone;startFill=0;endArrow=ERoneToMany;endFill=0;strokeColor=#69727D;fontSize=11;fontColor=#4A544D;" edge="1" parent="1" source="ExamAttempt" target="ExamAnswer">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e25" value="שורות" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;startArrow=ERone;startFill=0;endArrow=ERoneToMany;endFill=0;strokeColor=#69727D;fontSize=11;fontColor=#4A544D;" edge="1" parent="1" source="SourceFile" target="Transaction">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e26" value="סיווג" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;startArrow=ERone;startFill=0;endArrow=ERoneToMany;endFill=0;strokeColor=#69727D;fontSize=11;fontColor=#4A544D;" edge="1" parent="1" source="Category" target="Transaction">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e27" value="תת-קטגוריה" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;startArrow=ERone;startFill=0;endArrow=ERoneToMany;endFill=0;strokeColor=#69727D;fontSize=11;fontColor=#4A544D;" edge="1" parent="1" source="Category" target="Category">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e28" value="נלמד" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;startArrow=ERone;startFill=0;endArrow=ERoneToMany;endFill=0;strokeColor=#69727D;fontSize=11;fontColor=#4A544D;" edge="1" parent="1" source="Category" target="ClassificationRule">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e29" value="זכות מקבילה" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;startArrow=ERone;startFill=0;endArrow=ERoneToMany;endFill=0;strokeColor=#69727D;fontSize=11;fontColor=#4A544D;" edge="1" parent="1" source="Invoice" target="Transaction">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
       </root>

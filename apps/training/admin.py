@@ -1,6 +1,8 @@
 from django.contrib import admin
 from django.urls import reverse
 
+from apps.core.admin_mixins import SoftDeleteAdmin
+
 from apps.core.admin_utils import AMBER, GREEN, GREY, links, tag
 
 from .models import (
@@ -56,7 +58,7 @@ class VehicleAdmin(admin.ModelAdmin):
 
 
 @admin.register(Client)
-class ClientAdmin(admin.ModelAdmin):
+class ClientAdmin(SoftDeleteAdmin, admin.ModelAdmin):
     list_display = ("name", "contact_name", "phone", "country", "requires_nda")
     list_filter = ("country", "requires_nda")
     search_fields = ("name", "company_id", "contact_name", "email")
@@ -75,7 +77,7 @@ class InstructorDocumentInline(admin.TabularInline):
 
 
 @admin.register(Instructor)
-class InstructorAdmin(admin.ModelAdmin):
+class InstructorAdmin(SoftDeleteAdmin, admin.ModelAdmin):
     list_display = (
         "full_name", "phone", "email", "employment_type",
         "completed_instructor_course", "from_mobility_unit", "is_active",
@@ -140,7 +142,7 @@ class TrainingInline(admin.TabularInline):
 
 
 @admin.register(Project)
-class ProjectAdmin(admin.ModelAdmin):
+class ProjectAdmin(SoftDeleteAdmin, admin.ModelAdmin):
     list_display = ("name", "client", "training_type", "dates_display", "status", "missing_display")
     list_filter = ("status", "training_type", "country", "client")
     search_fields = ("name", "client__name")
@@ -181,7 +183,7 @@ class ProjectAdmin(admin.ModelAdmin):
 
 
 @admin.register(Training)
-class TrainingAdmin(admin.ModelAdmin):
+class TrainingAdmin(SoftDeleteAdmin, admin.ModelAdmin):
     list_display = (
         "course", "client_display", "start_date", "end_date",
         "trainee_count", "instructor_count", "round_state", "feedback_display",
@@ -344,7 +346,7 @@ class TrainingAdmin(admin.ModelAdmin):
 
 
 @admin.register(Trainee)
-class TraineeAdmin(admin.ModelAdmin):
+class TraineeAdmin(SoftDeleteAdmin, admin.ModelAdmin):
     list_display = ("full_name", "organization", "country", "trainings_count")
     list_filter = ("country", "organization", "gender")
     search_fields = ("full_name", "organization", "phone")

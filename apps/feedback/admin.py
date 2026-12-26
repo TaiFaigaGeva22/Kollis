@@ -4,6 +4,8 @@ from django.db import models
 from django.urls import reverse
 from django.utils.html import format_html
 
+from apps.core.admin_mixins import SoftDeleteAdmin
+
 from apps.core.middleware import get_current_user
 from apps.core.models import AuditAction, AuditLog
 from apps.training import models as tm
@@ -34,7 +36,7 @@ from .models import (
 
 
 @admin.register(Criterion)
-class CriterionAdmin(admin.ModelAdmin):
+class CriterionAdmin(SoftDeleteAdmin, admin.ModelAdmin):
     """
     מאגר הקריטריונים — פתוח להוספה ולעריכה בכל רגע.
     קריטריון שיצא משימוש: להוריד את הסימון «פעיל», לא למחוק.

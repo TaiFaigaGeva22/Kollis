@@ -1,0 +1,11 @@
+{% comment %}
+  שם הסעיף בדוח, כקישור לפירוט שמאחוריו.
+
+  מופיע בארבעה מקומות - הכנסות והוצאות, אב וילד - ולכן הוא כתוב פעם
+  אחת. קודם לכן הקישור היה על ההוצאות בלבד, ורק על קטגוריות האב.
+{% endcomment %}
+{% if line.category_id %}
+  <a href="{% url 'finance:category' line.category_id %}?from={{ from_date }}&to={{ to_date }}">{{ line.name }}</a>
+{% else %}
+  <a href="{% url 'finance:unclassified' %}?from={{ from_date }}&to={{ to_date }}">{{ line.name }}</a>
+{% endif %}
