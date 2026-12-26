@@ -429,16 +429,46 @@ class TransactionAdmin(HiddenFromTheMenu, FinanceGated):
             "action_checkbox_name": admin.helpers.ACTION_CHECKBOX_NAME,
         })
 
-    @admin.action(description="סיווג אוטומטי לפי מה שהמערכת למדה")
+    @admin.action(description="סיווג אוטומטי לפי מה שהמערכת יודעת")
     def apply_learned_rules(self, request, queryset):
-        classified = classify.apply_rules(queryset)
-        if classified:
-            self.message_user(request, f"{classified} שורות סווגו לפי כללים שנלמדו.")
+        """
+        מריץ את שלושת מקורות הידע על השורות שנבחרו.
+
+        ההודעה מפרטת ממה הגיע כל סיווג, כי סיווג לפי ענף הוא גס יותר
+        מכלל שנלמד, ומי שקורא צריך לדעת כמה מהתוצאה נשענת על מה.
+        """
+        counts = classify.auto_classify(queryset)
+
+        if counts["total"]:
+            parts = []
+            if counts["rule"]:
+                parts.append(f"{counts['rule']} לפי כללים שנלמדו")
+            if counts["instructor"]:
+                parts.append(f"{counts['instructor']} כתשלום למדריך")
+            if counts["sector"]:
+                parts.append(f"{counts['sector']} לפי ענף חברת האשראי")
+            self.message_user(
+                request,
+                f"{counts['total']} שורות סווגו: {', '.join(parts)}.",
+            )
         else:
             self.message_user(
                 request,
-                "אף שורה לא סווגה. או שכולן כבר מסווגות, או שעדיין אין "
-                "כללים - כלל נולד מסיווג ראשון שנעשה ביד.",
+                "אף שורה לא סווגה. או שכולן כבר מסווגות, או שאין לשורות "
+                "האלה סימן היכר מוכר - סיווג אחד ביד מלמד את המערכת.",
+                level=messages.WARNING,
+            )
+
+        missing = counts.get("sectors_without_a_category") or {}
+        if missing:
+            listed = ", ".join(
+                f"«{sector}» ({count})"
+                for sector, count in sorted(missing.items(), key=lambda p: -p[1])
+            )
+            self.message_user(
+                request,
+                f"לענפים האלה אין קטגוריה מתאימה, ולכן השורות שלהם נשארו "
+                f"ללא סיווג: {listed}.",
                 level=messages.WARNING,
             )
 

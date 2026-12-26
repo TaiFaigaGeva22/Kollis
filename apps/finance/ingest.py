@@ -22,8 +22,8 @@ from dataclasses import dataclass, field
 from datetime import date, datetime
 from decimal import Decimal, InvalidOperation
 
+from .classify import Classifier, remember_a_sector_decision
 from .models import (
-    ClassificationRule,
     Direction,
     SourceFile,
     SourceKind,
@@ -138,6 +138,11 @@ class IngestResult:
     skipped: int = 0
     excluded: int = 0
     classified: int = 0
+    by_rule: int = 0
+    by_instructor: int = 0
+    by_sector: int = 0
+    instructors_found: dict = field(default_factory=dict)
+    sectors_without_a_category: dict = field(default_factory=dict)
     notes: list[str] = field(default_factory=list)
 
     @property
@@ -284,30 +289,7 @@ def read_card(worksheet) -> list[ParsedRow]:
 READERS = {SourceKind.BANK: read_bank, SourceKind.CARD: read_card}
 
 
-# ----------------------------------------------------- סיווג אוטומטי
-
-def suggest_category(row: ParsedRow):
-    """
-    מציע קטגוריה לפי כלל שנלמד מתיקון קודם.
-
-    הכלל הספציפי ביותר קודם: «תחנת דלק פז» גובר על «פז». בלי זה,
-    כלל רחב היה בולע את המדויק ממנו.
-    """
-    from .classify import matches
-
-    haystack = f"{row.merchant} {row.description}"
-    rules = (
-        ClassificationRule.objects
-        .filter(is_active=True, deleted_at__isnull=True)
-        .select_related("category")
-    )
-    best = None
-    for rule in rules:
-        if matches(rule.pattern, haystack):
-            if best is None or len(rule.pattern) > len(best.pattern):
-                best = rule
-    return best
-
+# ----------------------------------------------- חיוב מרוכז של האשראי
 
 def looks_like_a_card_charge(row: ParsedRow) -> bool:
     text = f"{row.merchant} {row.description}".lower()
@@ -389,16 +371,36 @@ def ingest(source: SourceFile) -> IngestResult:
         .values_list("source_row", flat=True)
     )
 
+    # נטען פעם אחת לכל הקובץ: כללים, שמות המדריכים ומפת הענפים. בלי
+    # זה היה קובץ בן מאות שורות פונה למסד הנתונים מאות פעמים.
+    classifier = Classifier()
+
     for row in rows:
         if row.row_number in already:
             result.skipped += 1
             continue
 
-        rule = suggest_category(row)
-        if rule:
-            rule.hits = rule.hits + 1
-            rule.save(update_fields=["hits"])
+        extra_note = ""
+        decision = classifier.decide(row)
+        if decision:
             result.classified += 1
+            result.by_rule += decision.source == "rule"
+            result.by_instructor += decision.source == "instructor"
+            result.by_sector += decision.source == "sector"
+
+            if decision.rule is not None:
+                decision.rule.hits = decision.rule.hits + 1
+                decision.rule.save(update_fields=["hits"])
+
+            if decision.source == "instructor":
+                extra_note = f"זוהה כתשלום למדריך {decision.detail}."
+                result.instructors_found[decision.detail] = (
+                    result.instructors_found.get(decision.detail, 0) + 1
+                )
+
+            # סיווג לפי ענף נלמד כסימן היכר, כדי שאותו ספק יסווג גם
+            # כשהוא מופיע בדף העובר ושב, שאין בו עמודת ענף.
+            remember_a_sector_decision(row, decision)
 
         excluded, reason = False, ""
         if (source.kind == SourceKind.BANK
@@ -420,11 +422,11 @@ def ingest(source: SourceFile) -> IngestResult:
             amount_ils=row.amount,
             balance_after=row.balance_after,
             issuer_sector=row.issuer_sector[:80],
-            category=rule.category if rule else None,
+            category=decision.category if decision else None,
             is_confirmed=True,
             is_excluded=excluded,
             excluded_reason=reason,
-            notes=row.notes[:200],
+            notes=f"{row.notes} {extra_note}".strip()[:200],
         )
         result.created += 1
 
@@ -433,7 +435,30 @@ def ingest(source: SourceFile) -> IngestResult:
     if result.skipped:
         result.notes.append(f"{result.skipped} שורות כבר היו קיימות ולא נוצרו שוב.")
     if result.classified:
-        result.notes.append(f"{result.classified} סווגו אוטומטית לפי כללים שנלמדו.")
+        parts = []
+        if result.by_rule:
+            parts.append(f"{result.by_rule} לפי כללים שנלמדו")
+        if result.by_instructor:
+            parts.append(f"{result.by_instructor} כתשלום למדריך")
+        if result.by_sector:
+            parts.append(f"{result.by_sector} לפי ענף חברת האשראי")
+        result.notes.append(
+            f"{result.classified} שורות סווגו אוטומטית: {', '.join(parts)}."
+        )
+
+    result.sectors_without_a_category = dict(classifier.sectors_without_a_category)
+    if result.sectors_without_a_category:
+        listed = ", ".join(
+            f"«{sector}» ({count})"
+            for sector, count in sorted(
+                result.sectors_without_a_category.items(),
+                key=lambda pair: -pair[1],
+            )
+        )
+        result.notes.append(
+            f"ענפים שאין להם קטגוריה מתאימה, והשורות שלהם נשארו ללא סיווג: "
+            f"{listed}."
+        )
     if result.excluded:
         result.notes.append(
             f"{result.excluded} שורות הוחרגו כחיוב מרוכז של חברת האשראי, "

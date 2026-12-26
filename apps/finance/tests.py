@@ -1670,3 +1670,152 @@ class TheFinanceMenuTests(TestCase):
 
         self.assertIn(f"source_file__id__exact={source.pk}", body)
         self.assertIn("לצפייה ב-7 תנועות", body)
+
+
+class SectorAndInstructorTests(IngestFixture):
+    """
+    שני מקורות ידע שאינם דורשים ללמד את המערכת דבר מראש.
+
+    השאלה שנשאלה הייתה אם אפשר לסווג בלי לפנות לשירות חיצוני. אפשר,
+    ומשני כיוונים: חברת האשראי כבר כתבה בקובץ מה הענף של כל חיוב,
+    ורשימת המדריכים כבר יושבת במערכת. שניהם בתוך השרת, ושום שם ספק
+    אינו יוצא לשום מקום.
+    """
+
+    def setUp(self):
+        self.fuel = Category.objects.get(name="דלק")
+        self.salaries = Category.objects.get(name="שכר מדריכים")
+
+    def card_row(self, merchant, sector, amount="120.00"):
+        return ["01/05/2026", merchant, amount, amount, "רגילה", sector, ""]
+
+    def bank_row(self, detail, debit="900.00", credit=None):
+        return ["04/05/2026", "20", "העברה", detail, "7731", "",
+                debit, credit, "5000.00", ""]
+
+    def read_card(self, rows):
+        source = self.source(SourceKind.CARD, self.card_file(rows))
+        return source, ingest(source)
+
+    def read_bank(self, rows):
+        source = self.source(SourceKind.BANK, self.bank_file(rows))
+        return source, ingest(source)
+
+    # -- הענף של חברת האשראי
+
+    def test_the_sector_classifies_a_merchant_nobody_taught(self):
+        """ספק שהמערכת לא ראתה מעולם, ובכל זאת מסווג."""
+        _, result = self.read_card([self.card_row("ספק דלק אלמוני", "אנרגיה")])
+
+        row = Transaction.objects.get()
+        self.assertEqual(row.category, self.fuel)
+        self.assertEqual(result.by_sector, 1)
+
+    def test_a_sector_with_no_matching_category_says_so(self):
+        """
+        «מסעדות» אינו מופיע בקטגוריות שהוגדרו.
+
+        ניחוש כאן היה מסווג בשקט ואיש לא היה בודק, ולכן השורה נשארת
+        ללא סיווג - וההודעה אומרת למה.
+        """
+        _, result = self.read_card([self.card_row("בית קפה כלשהו", "מסעדות")])
+
+        self.assertIsNone(Transaction.objects.get().category)
+        self.assertIn("מסעדות", result.summary)
+        self.assertIn("אין להם קטגוריה מתאימה", result.summary)
+
+    def test_a_sector_that_was_never_seen_is_reported_as_well(self):
+        """חברת אשראי אחרת משתמשת במילים אחרות, וזה צריך להיאמר."""
+        _, result = self.read_card([self.card_row("ספק", "ענף שלא נראה כאן")])
+
+        self.assertIn("ענף שלא נראה כאן", result.summary)
+
+    def test_what_the_card_taught_classifies_the_bank_page(self):
+        """
+        הגשר שנשאל עליו: ידע שנוצר בכרטיס, ומוחל על העובר ושב.
+
+        בדף העובר ושב אין עמודת ענף. בלי הלמידה הזו היה אותו ספק חוזר
+        «ללא סיווג» בכל פעם שהוא משולם בהוראת קבע מהחשבון.
+        """
+        self.read_card([self.card_row("תחנת אלמוני", "אנרגיה")])
+
+        _, result = self.read_bank([self.bank_row("תחנת אלמוני")])
+
+        bank_row = Transaction.objects.get(source_file__kind=SourceKind.BANK)
+        self.assertEqual(bank_row.category, self.fuel)
+        self.assertEqual(result.by_rule, 1)
+
+    def test_a_sector_never_overwrites_what_a_person_decided(self):
+        """מסקנה מענף היא השערה סבירה, לא החלטה."""
+        ClassificationRule.objects.create(pattern="ספק אלמוני", category=self.salaries)
+
+        _, result = self.read_card([self.card_row("ספק אלמוני", "אנרגיה")])
+
+        self.assertEqual(Transaction.objects.get().category, self.salaries)
+        self.assertEqual(result.by_rule, 1)
+        self.assertEqual(
+            ClassificationRule.objects.get(pattern="ספק אלמוני").category,
+            self.salaries,
+        )
+
+    # -- שם המדריך
+
+    def instructor(self, full_name):
+        from apps.training.models import Instructor
+
+        return Instructor.objects.create(full_name=full_name)
+
+    def test_a_payment_to_an_instructor_is_recognised_by_name(self):
+        self.instructor("אורי אלמוני")
+
+        _, result = self.read_bank([self.bank_row("אורי אלמוני")])
+
+        row = Transaction.objects.get()
+        self.assertEqual(row.category, self.salaries)
+        self.assertEqual(result.by_instructor, 1)
+        self.assertIn("אורי אלמוני", row.notes)
+
+    def test_a_surname_on_its_own_is_not_enough(self):
+        """שם משפחה לבדו מופיע גם אצל ספקים שאינם המדריך."""
+        self.instructor("אורי אלמוני")
+
+        self.read_bank([self.bank_row("אלמוני ובניו בעמ")])
+
+        self.assertIsNone(Transaction.objects.get().category)
+
+    def test_a_one_word_name_is_never_matched(self):
+        """«דני» לבדו היה תופס כל שורה שבה מופיעה המילה."""
+        self.instructor("דני")
+
+        self.read_bank([self.bank_row("דני")])
+
+        self.assertIsNone(Transaction.objects.get().category)
+
+    def test_an_instructor_match_does_not_become_a_rule(self):
+        """
+        הבדיקה מול רשימת המדריכים חיה בכל הרצה.
+
+        כלל היה נשאר גם אחרי שהמדריך יצא, ואז תשלום לספק בעל שם דומה
+        היה מסווג כשכר.
+        """
+        self.instructor("אורי אלמוני")
+        self.read_bank([self.bank_row("אורי אלמוני")])
+
+        self.assertFalse(ClassificationRule.objects.exists())
+
+    # -- הכיוון
+
+    def test_a_refund_does_not_inherit_an_expense_category(self):
+        """
+        אותו ספק מופיע גם כהוצאה וגם כזיכוי.
+
+        החזר מחברת ביטוח מגיע מאותו שם שממנו יצא התשלום. בלי הבדיקה
+        הזו היה הזיכוי יורש קטגוריית הוצאה ומעוות את הדוח.
+        """
+        ClassificationRule.objects.create(pattern="מבטח אלמוני", category=self.fuel)
+
+        self.read_bank([self.bank_row("מבטח אלמוני", debit=None, credit="400.00")])
+
+        row = Transaction.objects.get()
+        self.assertEqual(row.direction, Direction.INCOME)
+        self.assertIsNone(row.category)
