@@ -49,10 +49,10 @@
         <td>{{ invoice.issued_on|date:"d.m.y" }}</td>
         <td>{{ invoice.amount_total|floatformat:0 }} {{ invoice.currency }}</td>
         <td>
-          {% if invoice.is_paid %}
+          {% if invoice.transaction_id %}
             נכנסה כהכנסה
           {% else %}
-            <span class="kollis-pending">טרם שולמה, אינה נספרת</span>
+            <span class="kollis-pending">אינה נספרת</span>
           {% endif %}
         </td>
       </tr>

@@ -210,7 +210,18 @@ class Transaction(SoftDeleteModel, TimeStampedModel):
         help_text="מספר השורה בקובץ המקורי, למי שרוצה לבדוק.",
     )
 
-    occurred_on = models.DateField("תאריך", db_index=True)
+    occurred_on = models.DateField(
+        "תאריך בבנק", db_index=True,
+        help_text="היום שבו הכסף זז בפועל, כפי שהוא מופיע בקובץ.",
+    )
+    belongs_to = models.DateField(
+        "שייך לחודש", null=True, blank=True, db_index=True,
+        help_text=(
+            "החודש שעליו ההוצאה או ההכנסה, כשהוא שונה מהיום שבו הכסף זז. "
+            "שכר מדריכים שמשולם בפיגור, ביטוח שנתי, כרטיס טיסה שנקנה מראש. "
+            "ריק - הדוח סופר את התנועה לפי התאריך בבנק."
+        ),
+    )
     description = models.CharField("תיאור", max_length=255)
     merchant = models.CharField(
         "בית עסק", max_length=160, blank=True, db_index=True,
@@ -396,13 +407,28 @@ class Invoice(SoftDeleteModel, TimeStampedModel):
 
     DUPLICATE_WINDOW_DAYS = 10
 
+    def save(self, *args, **kwargs):
+        """
+        חשבונית שהופקה היא חשבונית ששולמה, בתאריך ההפקה.
+
+        כך הוגדר בקוליס: אין חשבונית שממתינה לתשלום, ולכן אין טעם
+        לבקש תאריך שני ולחכות לסימון ידני. השדות עצמם נשארים במודל
+        ואינם נמחקים, כדי שתאריך תשלום שנרשם בעבר לא יאבד ושאפשר
+        יהיה לחזור לשני תאריכים אם ההגדרה תשתנה.
+        """
+        if self.issued_on:
+            self.is_paid = True
+            self.paid_on = self.issued_on
+        super().save(*args, **kwargs)
+
     def sync_transaction(self):
         """
-        מכניסה את החשבונית לדוח כשהיא שולמה, ומוציאה אותה כשלא.
+        מכניסה את החשבונית לדוח, ומוציאה אותה אם בוטלה.
 
-        ההכנסה נרשמת ביום התשלום ולא ביום ההפקה. דוח שנבנה מדפי בנק
-        מדבר על כסף שנכנס בפועל, וחשבונית שהופקה בדצמבר ושולמה
-        בפברואר שייכת לפברואר.
+        ההכנסה נרשמת בתאריך ההפקה. זו הגדרה עסקית של קוליס: חשבונית
+        שהופקה היא חשבונית שסוכמה ושולמה, ולכן אין שני תאריכים ואין
+        שלב ביניים של «טרם שולמה». ‎save()‎ קובע את שדות התשלום מתוך
+        תאריך ההפקה, והם נשארים במודל כדי שלא יאבד מידע שנרשם בעבר.
 
         התנועה מתעדכנת ואינה נוצרת מחדש: תיקון סכום בחשבונית מתקן
         את השורה הקיימת, ואינו מוסיף שורה שנייה לצידה.
@@ -423,6 +449,8 @@ class Invoice(SoftDeleteModel, TimeStampedModel):
 
         values = dict(
             occurred_on=self.paid_on,
+            belongs_to=(self.issued_on
+                        if self.issued_on != self.paid_on else None),
             description=f"חשבונית {self.number} · {self.client_name}",
             merchant=self.client_name[:160],
             reference=self.number[:60],

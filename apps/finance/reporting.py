@@ -24,8 +24,8 @@ from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
 
-from django.db.models import Sum
-from django.db.models.functions import TruncMonth
+from django.db.models import F, Sum
+from django.db.models.functions import Coalesce, TruncMonth
 
 from .models import Category, Direction, Transaction
 
@@ -56,11 +56,11 @@ def reportable(start: date | None = None, end: date | None = None):
     """
     rows = Transaction.objects.filter(
         deleted_at__isnull=True, is_confirmed=True, is_excluded=False,
-    )
+    ).annotate(counted_on=Coalesce("belongs_to", F("occurred_on")))
     if start:
-        rows = rows.filter(occurred_on__gte=start)
+        rows = rows.filter(counted_on__gte=start)
     if end:
-        rows = rows.filter(occurred_on__lte=end)
+        rows = rows.filter(counted_on__lte=end)
     return rows
 
 
@@ -220,7 +220,7 @@ def monthly_series(start: date, end: date) -> list[MonthPoint]:
     """
     rows = (
         reportable(start, end)
-        .annotate(month=TruncMonth("occurred_on"))
+        .annotate(month=TruncMonth("counted_on"))
         .values("month", "direction")
         .annotate(total=Sum("amount_ils"))
     )
@@ -261,9 +261,13 @@ def balance_series(start: date, end: date) -> list[tuple[date, Decimal]]:
     לא מחושבת מהתנועות אלא נלקחת מעמודת היתרה שבקובץ. חישוב היה
     דורש לדעת את היתרה ההתחלתית, ולהיות תלוי בכך שכל תנועה נקלטה.
     """
+    # התאריכים כאן הם של הבנק ולא של הצבירה: היתרה היא כמה כסף יש
+    # בחשבון ביום מסוים, ושורה שהוזזה לחודש אחר תביא איתה יתרה מיום
+    # אחר ותשבור את הסדר.
     rows = (
-        reportable(start, end)
+        reportable()
         .exclude(balance_after__isnull=True)
+        .filter(occurred_on__gte=start, occurred_on__lte=end)
         .order_by("occurred_on", "id")
         .values_list("occurred_on", "balance_after")
     )
@@ -299,7 +303,7 @@ def recurring_charges(start: date, end: date, least_months: int = 3) -> list[Rec
         reportable(start, end)
         .filter(direction=Direction.EXPENSE)
         .exclude(merchant="")
-        .values_list("merchant", "occurred_on", "amount_ils")
+        .values_list("merchant", "counted_on", "amount_ils")
     )
 
     seen: dict[str, dict] = {}
@@ -392,7 +396,7 @@ def anomalies(start: date, end: date, lookback_months: int = 3) -> list[Anomaly]
     # ---- בית עסק חדש ----
     known = set(
         reportable(None, start)
-        .exclude(occurred_on__gte=start)
+        .exclude(counted_on__gte=start)
         .values_list("merchant", flat=True)
     )
     if known:

@@ -352,3 +352,63 @@ html[data-theme="dark"] {
     --hairline-color: #26302a;
     --border-color: #2f3b33;
 }
+
+/* ------------------------------------------- העברת שורות לחודש אחר */
+
+.kollis-move { max-width: 760px; }
+
+.kollis-move-lead {
+    font-size: 15px;
+    line-height: 1.65;
+    color: #3C3C3C;
+    margin-bottom: 20px;
+}
+
+.kollis-move-label {
+    display: block;
+    font-weight: 600;
+    margin-bottom: 6px;
+}
+
+.kollis-move-input {
+    padding: 7px 10px;
+    font-size: 15px;
+    min-width: 200px;
+}
+
+.kollis-move-note {
+    font-size: 13px;
+    color: #6B6B6B;
+    margin-top: 14px;
+}
+
+.kollis-move-actions { margin-top: 20px; }
+
+.kollis-move-cancel {
+    margin-right: 14px;
+    font-size: 14px;
+}
+
+.kollis-move-heading {
+    font-size: 15px;
+    margin-top: 32px;
+    margin-bottom: 10px;
+}
+
+.kollis-move-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 13px;
+}
+
+.kollis-move-table th,
+.kollis-move-table td {
+    text-align: right;
+    padding: 7px 10px;
+    border-bottom: 1px solid #E6E1D8;
+}
+
+.kollis-move-table th {
+    font-weight: 600;
+    color: #6B6B6B;
+}

@@ -1427,27 +1427,45 @@ class InvoiceIntoTheReportTests(TestCase):
             is_confirmed=True,
         )
 
-    def test_an_unpaid_invoice_does_not_inflate_the_month(self):
+    def test_an_invoice_counts_from_the_moment_it_is_saved(self):
+        """אין שלב ביניים: חשבונית שנשמרה היא הכנסה."""
         invoice = self.invoice()
-        self.assertIsNone(invoice.sync_transaction())
-        self.assertIsNone(invoice.transaction)
-
-    def test_a_paid_invoice_is_counted_on_the_day_it_was_paid(self):
-        """חשבונית שהופקה במאי ושולמה ביולי שייכת ליולי."""
-        invoice = self.invoice(is_paid=True, paid_on=date(2026, 7, 9))
         transaction = invoice.sync_transaction()
 
-        self.assertEqual(transaction.occurred_on, date(2026, 7, 9))
+        self.assertIsNotNone(transaction)
         self.assertEqual(transaction.direction, Direction.INCOME)
         self.assertEqual(transaction.amount_ils, Decimal("11800.00"))
         self.assertTrue(transaction.is_confirmed)
 
+    def test_the_income_is_dated_by_the_issue_date(self):
+        """חשבונית שהופקה במאי היא הכנסה של מאי."""
+        invoice = self.invoice(issued_on=date(2026, 5, 1))
+        transaction = invoice.sync_transaction()
+
+        self.assertEqual(transaction.occurred_on, date(2026, 5, 1))
+        totals = reporting.totals(date(2026, 5, 1), date(2026, 5, 31))
+        self.assertEqual(totals.income, Decimal("11800.00"))
+
+    def test_the_payment_date_is_taken_from_the_issue_date(self):
+        """לא מבקשים תאריך שני, ולא מחכים לסימון ידני."""
+        invoice = self.invoice(issued_on=date(2026, 6, 3))
+
+        self.assertTrue(invoice.is_paid)
+        self.assertEqual(invoice.paid_on, date(2026, 6, 3))
+
+    def test_a_payment_date_that_was_typed_in_is_overridden(self):
+        """ההגדרה אחת: תאריך ההפקה. גם אם הוזן אחר."""
+        invoice = self.invoice(
+            issued_on=date(2026, 5, 1), paid_on=date(2026, 7, 9),
+        )
+        self.assertEqual(invoice.paid_on, date(2026, 5, 1))
+
     def test_the_income_lands_under_the_income_category(self):
-        invoice = self.invoice(is_paid=True, paid_on=date(2026, 5, 20))
+        invoice = self.invoice(issued_on=date(2026, 5, 20))
         self.assertEqual(invoice.sync_transaction().category.name, "הדרכות")
 
     def test_correcting_the_amount_fixes_the_row_instead_of_adding_one(self):
-        invoice = self.invoice(is_paid=True, paid_on=date(2026, 5, 20))
+        invoice = self.invoice(issued_on=date(2026, 5, 20))
         invoice.sync_transaction()
 
         invoice.amount_total = Decimal("12000.00")
@@ -1458,20 +1476,46 @@ class InvoiceIntoTheReportTests(TestCase):
         self.assertEqual(rows.count(), 1)
         self.assertEqual(rows.first().amount_ils, Decimal("12000.00"))
 
-    def test_unticking_paid_takes_it_back_out_of_the_report(self):
-        invoice = self.invoice(is_paid=True, paid_on=date(2026, 5, 20))
+    def test_an_invoice_always_carries_an_issue_date(self):
+        """
+        ולכן אין חשבונית שאינה נספרת.
+
+        תאריך ההפקה הוא שדה חובה במסד, ושדות התשלום נגזרים ממנו
+        בשמירה. אין מצב שבו חשבונית נשמרת ואינה מגיעה לדוח.
+        """
+        with self.assertRaises(IntegrityError):
+            Invoice.objects.create(
+                number="2026-900", client_name="לקוח לדוגמה",
+                issued_on=None,
+                amount_before_vat=Decimal("100.00"),
+                vat_amount=Decimal("18.00"),
+                amount_total=Decimal("118.00"),
+            )
+
+    def test_clearing_the_payment_fields_removes_the_row(self):
+        """
+        המנגנון שמוציא חשבונית מהדוח נשאר שלם.
+
+        הוא אינו נגיש מהמסך עוד, אבל הוא מה ששומר שלא תישאר תנועה
+        יתומה אם ההגדרה תשתנה ויחזרו שני תאריכים.
+        """
+        invoice = self.invoice()
         invoice.sync_transaction()
 
-        invoice.is_paid, invoice.paid_on = False, None
-        invoice.save()
+        Invoice.objects.filter(pk=invoice.pk).update(
+            is_paid=False, paid_on=None,
+        )
+        invoice.refresh_from_db()
         invoice.sync_transaction()
 
-        self.assertEqual(Transaction.objects.filter(direction=Direction.INCOME).count(), 0)
+        self.assertEqual(
+            Transaction.objects.filter(direction=Direction.INCOME).count(), 0,
+        )
 
     def test_the_same_payment_in_the_bank_file_is_excluded_once(self):
         """התשלום מופיע גם כזכות בדף הבנק. הוא נספר פעם אחת."""
         bank = self.bank_income(Decimal("11800.00"), date(2026, 5, 22))
-        invoice = self.invoice(is_paid=True, paid_on=date(2026, 5, 20))
+        invoice = self.invoice(issued_on=date(2026, 5, 20))
         invoice.sync_transaction()
 
         self.assertEqual(invoice.exclude_the_matching_bank_row(), bank)
@@ -1484,7 +1528,7 @@ class InvoiceIntoTheReportTests(TestCase):
 
     def test_a_payment_far_from_the_invoice_date_is_left_alone(self):
         far = self.bank_income(Decimal("11800.00"), date(2026, 8, 1))
-        invoice = self.invoice(is_paid=True, paid_on=date(2026, 5, 20))
+        invoice = self.invoice(issued_on=date(2026, 5, 20))
         invoice.sync_transaction()
 
         self.assertIsNone(invoice.exclude_the_matching_bank_row())
@@ -1495,7 +1539,7 @@ class InvoiceIntoTheReportTests(TestCase):
         """שני תשלומים זהים באותו שבוע הם מקרה אמיתי, לא כפילות."""
         near = self.bank_income(Decimal("11800.00"), date(2026, 5, 21))
         also = self.bank_income(Decimal("11800.00"), date(2026, 5, 27))
-        invoice = self.invoice(is_paid=True, paid_on=date(2026, 5, 20))
+        invoice = self.invoice(issued_on=date(2026, 5, 20))
         invoice.sync_transaction()
         invoice.exclude_the_matching_bank_row()
 
@@ -1623,13 +1667,16 @@ class InvoiceScreenTests(TestCase):
         self.assertIn("יש למלא ידנית", body)
         self.assertIn("מספר חשבונית", body)
 
-    def test_an_unpaid_invoice_says_when_it_will_count(self):
+    def test_an_invoice_enters_the_report_the_moment_it_is_saved(self):
+        """בלי סימון «שולמה» ובלי תאריך שני."""
         page = self.client.post("/admin/finance/invoice/add/", self.form(
             is_paid="", paid_on="",
         ), follow=True)
 
-        self.assertIsNone(Invoice.objects.get(number="2026-014").transaction)
-        self.assertIn("תיכנס לדוח ביום שתסומן", page.content.decode())
+        invoice = Invoice.objects.get(number="2026-014")
+        self.assertIsNotNone(invoice.transaction)
+        self.assertEqual(invoice.transaction.occurred_on, invoice.issued_on)
+        self.assertIn("נכנסה לדוח כהכנסה", page.content.decode())
 
     def tearDown(self):
         for invoice in Invoice.all_objects.all():
@@ -2201,15 +2248,13 @@ class InvoicesOnTheLoadingScreenTests(TestCase):
         )
         self.client.force_login(self.owner)
 
-    def _invoice(self, number="301", paid=False):
+    def _invoice(self, number="301"):
         return Invoice.objects.create(
             number=number, client_name="לקוח לדוגמה",
             issued_on=date(2026, 5, 4),
             amount_before_vat=Decimal("1000.00"),
             vat_amount=Decimal("180.00"),
             amount_total=Decimal("1180.00"),
-            is_paid=paid,
-            paid_on=date(2026, 5, 20) if paid else None,
         )
 
     def test_an_invoice_shows_where_it_was_uploaded(self):
@@ -2220,16 +2265,10 @@ class InvoicesOnTheLoadingScreenTests(TestCase):
         self.assertContains(page, "301")
         self.assertContains(page, "לקוח לדוגמה")
 
-    def test_an_unpaid_invoice_says_it_is_not_counted(self):
-        """אחרת הוא נראה כהכנסה שנרשמה, והדוח לא יסתדר עם המסך."""
-        self._invoice(paid=False)
-
-        page = self.client.get(self.LIST)
-
-        self.assertContains(page, "טרם שולמה, אינה נספרת")
-
-    def test_a_paid_invoice_says_it_entered_the_report(self):
-        self._invoice(paid=True)
+    def test_an_invoice_says_it_entered_the_report(self):
+        """המסך והדוח חייבים לספר אותו דבר."""
+        invoice = self._invoice()
+        invoice.sync_transaction()
 
         page = self.client.get(self.LIST)
 
@@ -2363,3 +2402,173 @@ class IncomeDrillDownTests(TestCase):
         car = next(l for l in report["expense_lines"] if l.name == "רכב")
         self.assertEqual(car.amount, Decimal("1000.00"))
         self.assertEqual(len(report["expense_lines"]), 1)
+
+
+class AccrualMonthTests(TestCase):
+    """
+    הדוח סופר לפי החודש שעליו ההוצאה, לא לפי היום שבו הכסף יצא.
+
+    זו הנקודה שבה דוח שנבנה מדף בנק נשבר: שכר מדריכים משולם בפיגור
+    חודש, ביטוח שנתי יוצא בתשלום אחד, וכרטיס טיסה נקנה מראש. בלי
+    ההפרדה הזו חודש עם הרבה הדרכות נראה רווחי מדי, והחודש שאחריו
+    הפסדי.
+    """
+
+    def setUp(self):
+        self.source = SourceFile.objects.create(kind=SourceKind.BANK)
+        self.salaries = Category.objects.create(
+            name="מדריכים", kind=Direction.EXPENSE, order=1,
+        )
+
+    def row(self, when, amount, belongs_to=None, **extra):
+        return Transaction.objects.create(
+            source_file=self.source,
+            occurred_on=when, belongs_to=belongs_to,
+            description="שכר מדריכים", merchant="שכר מדריכים",
+            direction=Direction.EXPENSE,
+            amount=amount, amount_ils=amount,
+            category=self.salaries, is_confirmed=True, **extra,
+        )
+
+    # ------------------------------------------------ ברירת המחדל
+
+    def test_without_a_month_the_bank_date_decides(self):
+        """התנהגות קודמת נשמרת: שדה ריק אינו משנה דבר."""
+        self.row(date(2026, 12, 10), Decimal("5000.00"))
+
+        december = reporting.totals(date(2026, 12, 1), date(2026, 12, 31))
+        self.assertEqual(december.expense, Decimal("5000.00"))
+
+    # ---------------------------------------------------- ההזזה
+
+    def test_a_shifted_row_leaves_the_month_it_was_paid_in(self):
+        self.row(date(2026, 12, 10), Decimal("5000.00"),
+                 belongs_to=date(2026, 11, 1))
+
+        december = reporting.totals(date(2026, 12, 1), date(2026, 12, 31))
+        self.assertEqual(december.expense, ZERO_DEC)
+
+    def test_a_shifted_row_lands_in_the_month_it_belongs_to(self):
+        self.row(date(2026, 12, 10), Decimal("5000.00"),
+                 belongs_to=date(2026, 11, 1))
+
+        november = reporting.totals(date(2026, 11, 1), date(2026, 11, 30))
+        self.assertEqual(november.expense, Decimal("5000.00"))
+
+    def test_the_profit_and_loss_follows_the_month_it_belongs_to(self):
+        self.row(date(2026, 12, 10), Decimal("5000.00"),
+                 belongs_to=date(2026, 11, 1))
+
+        report = reporting.profit_and_loss(date(2026, 11, 1), date(2026, 11, 30))
+        names = [line.name for line in report["expense_lines"]]
+        self.assertIn("מדריכים", names)
+
+    def test_the_monthly_chart_follows_the_month_it_belongs_to(self):
+        self.row(date(2026, 12, 10), Decimal("5000.00"),
+                 belongs_to=date(2026, 11, 1))
+
+        series = reporting.monthly_series(date(2026, 11, 1), date(2026, 12, 31))
+        per_month = {point.month: point.expense for point in series}
+        self.assertEqual(per_month.get(date(2026, 11, 1)), Decimal("5000.00"))
+        self.assertEqual(per_month.get(date(2026, 12, 1), ZERO_DEC), ZERO_DEC)
+
+    # ------------------------------------------- היתרה נשארת מזומן
+
+    def test_the_balance_chart_stays_on_the_bank_date(self):
+        """
+        היתרה היא כמה כסף יש בחשבון ביום מסוים.
+
+        שורה שהוזזה לחודש אחר מביאה איתה יתרה מיום אחר, ולכן גרף
+        היתרה חייב להישאר על תאריך הבנק גם כשהדוח עבר לצבירה.
+        """
+        self.row(date(2026, 12, 10), Decimal("5000.00"),
+                 belongs_to=date(2026, 11, 1),
+                 balance_after=Decimal("80000.00"))
+
+        in_november = reporting.balance_series(
+            date(2026, 11, 1), date(2026, 11, 30),
+        )
+        in_december = reporting.balance_series(
+            date(2026, 12, 1), date(2026, 12, 31),
+        )
+
+        self.assertEqual(in_november, [])
+        self.assertEqual(
+            in_december, [(date(2026, 12, 10), Decimal("80000.00"))],
+        )
+
+
+class MoveToMonthActionTests(TestCase):
+    """
+    ההזזה הקבוצתית. שורה-שורה זו עבודה שאיש לא יעשה.
+    """
+
+    def setUp(self):
+        self.user = User.objects.create_user(
+            username="finance", password="x" * 14,
+            is_staff=True, is_superuser=True, can_view_finance=True,
+        )
+        self.client.force_login(self.user)
+
+        self.source = SourceFile.objects.create(kind=SourceKind.BANK)
+        self.rows = [
+            Transaction.objects.create(
+                source_file=self.source, occurred_on=date(2026, 12, 10),
+                description=f"שכר {n}", merchant="שכר מדריכים",
+                direction=Direction.EXPENSE,
+                amount=Decimal("1000.00"), amount_ils=Decimal("1000.00"),
+                is_confirmed=True,
+            )
+            for n in range(3)
+        ]
+
+    def post(self, **extra):
+        return self.client.post("/admin/finance/transaction/", {
+            "action": "move_to_month",
+            "_selected_action": [r.pk for r in self.rows],
+            **extra,
+        }, follow=True)
+
+    def test_the_screen_asks_which_month(self):
+        page = self.post()
+        self.assertContains(page, "שייכות לחודש")
+
+    def test_the_rows_move_together(self):
+        self.post(apply="1", month="2026-11")
+
+        for row in self.rows:
+            row.refresh_from_db()
+            self.assertEqual(row.belongs_to, date(2026, 11, 1))
+
+    def test_the_bank_date_is_not_touched(self):
+        """ההזזה משנה איך סופרים, לא מה היה."""
+        self.post(apply="1", month="2026-11")
+
+        self.rows[0].refresh_from_db()
+        self.assertEqual(self.rows[0].occurred_on, date(2026, 12, 10))
+
+    def test_the_message_says_which_month(self):
+        page = self.post(apply="1", month="2026-11")
+        self.assertContains(page, "11/2026")
+
+    def test_a_month_that_was_not_chosen_is_refused(self):
+        page = self.post(apply="1", month="")
+
+        self.assertContains(page, "לא נבחר חודש")
+        self.rows[0].refresh_from_db()
+        self.assertIsNone(self.rows[0].belongs_to)
+
+    def test_nonsense_is_refused_instead_of_crashing(self):
+        page = self.post(apply="1", month="לא תאריך")
+
+        self.assertContains(page, "לא נבחר חודש")
+        self.rows[0].refresh_from_db()
+        self.assertIsNone(self.rows[0].belongs_to)
+
+    def test_the_shift_can_be_undone(self):
+        self.post(apply="1", month="2026-11")
+        self.post(apply="1", clear="1")
+
+        for row in self.rows:
+            row.refresh_from_db()
+            self.assertIsNone(row.belongs_to)

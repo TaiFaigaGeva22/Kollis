@@ -1,0 +1,52 @@
+{% extends "admin/base_site.html" %}
+
+{% block content %}
+<div class="kollis-move">
+  <p class="kollis-move-lead">
+    {{ count }} שורות נבחרו. הדוח סופר אותן היום לפי התאריך שבו הכסף
+    יצא בבנק. אם ההוצאה היא על חודש אחר - למשל שכר מדריכים שמשולם
+    בפיגור - זה המקום לומר את זה.
+  </p>
+
+  <form method="post">
+    {% csrf_token %}
+    {% for id in selected %}
+      <input type="hidden" name="{{ action_checkbox_name }}" value="{{ id }}">
+    {% endfor %}
+    <input type="hidden" name="action" value="move_to_month">
+
+    <label class="kollis-move-label" for="month">שייכות לחודש</label>
+    <input type="month" id="month" name="month" class="kollis-move-input">
+
+    <p class="kollis-move-note">
+      אפשר גם להחזיר שורות להיספר לפי התאריך בבנק:
+      <label><input type="checkbox" name="clear" value="1"> לבטל את ההזזה</label>
+    </p>
+
+    <div class="kollis-move-actions">
+      <button type="submit" name="apply" value="1" class="default">החלה</button>
+      <a href="../" class="kollis-move-cancel">ביטול</a>
+    </div>
+  </form>
+
+  <h2 class="kollis-move-heading">השורות שנבחרו</h2>
+  <table class="kollis-move-table">
+    <thead>
+      <tr><th>תאריך בבנק</th><th>תיאור</th><th>סכום</th><th>נספרת כעת</th></tr>
+    </thead>
+    <tbody>
+      {% for row in queryset %}
+        <tr>
+          <td>{{ row.occurred_on|date:"d.m.y" }}</td>
+          <td>{{ row.description }}</td>
+          <td>{{ row.amount_ils|floatformat:2 }} ₪</td>
+          <td>
+            {% if row.belongs_to %}{{ row.belongs_to|date:"m/Y" }}
+            {% else %}{{ row.occurred_on|date:"m/Y" }}{% endif %}
+          </td>
+        </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}

@@ -10,6 +10,7 @@
 במפורש, ולכן היא מאומתת בבדיקות ולא רק מתועדת כאן.
 """
 
+from datetime import date
 from decimal import Decimal
 
 from django import forms
@@ -354,8 +355,8 @@ class SourceFileAdmin(FinanceGated):
 @admin.register(Transaction)
 class TransactionAdmin(HiddenFromTheMenu, FinanceGated):
     list_display = (
-        "occurred_on", "description", "merchant", "side", "sum_ils",
-        "category", "state",
+        "occurred_on", "counts_in", "description", "merchant", "side",
+        "sum_ils", "category", "state",
     )
     list_filter = (
         "direction", "is_confirmed", "is_excluded", "currency",
@@ -366,11 +367,14 @@ class TransactionAdmin(HiddenFromTheMenu, FinanceGated):
     date_hierarchy = "occurred_on"
     autocomplete_fields = ("category",)
     readonly_fields = ("source_file", "source_row", "rate_used", "rate_date")
-    actions = ["classify_rows", "apply_learned_rules", "confirm_rows"]
+    actions = ["classify_rows", "apply_learned_rules", "confirm_rows",
+               "move_to_month"]
     fieldsets = (
         ("התנועה", {
-            "fields": ("occurred_on", "description", "merchant", "reference",
-                       "direction"),
+            "fields": ("occurred_on", "belongs_to", "description", "merchant",
+                       "reference", "direction"),
+            "description": "הדוח סופר את התנועה לפי «שייך לחודש». כשהשדה ריק "
+                           "הוא סופר אותה לפי התאריך בבנק.",
         }),
         ("הסכום", {
             "fields": ("amount", "currency", "amount_ils", "rate_used",
@@ -386,6 +390,19 @@ class TransactionAdmin(HiddenFromTheMenu, FinanceGated):
         }),
         ("המקור", {"fields": ("source_file", "source_row")}),
     )
+
+    @admin.display(description="נספרת בחודש", ordering="belongs_to")
+    def counts_in(self, obj):
+        """
+        באיזה חודש השורה נספרת בדוח, ולמה.
+
+        כשהתאריכים זהים אין מה לומר, ועמודה שחוזרת על התאריך שלצידה
+        רק מעמיסה. היא מדברת רק כשהשורה הוזזה.
+        """
+        if obj.belongs_to is None:
+            return "-"
+        moved = tag(f"{obj.belongs_to:%m/%Y}", AMBER)
+        return moved
 
     @admin.display(description="צד", ordering="direction")
     def side(self, obj):
@@ -433,6 +450,56 @@ class TransactionAdmin(HiddenFromTheMenu, FinanceGated):
                     f"נלמד: כל תנועה שבה מופיע «{rule.pattern}» תסווג "
                     f"מעתה ל«{rule.category}».",
                 )
+
+    @admin.action(description="העברת השורות שנבחרו לחודש אחר בדוח")
+    def move_to_month(self, request, queryset):
+        """
+        מזיזה הרבה שורות לחודש שעליו הן, בפעולה אחת.
+
+        שכר מדריכים משולם בפיגור חודש, ולכן כל שורות השכר של חודש
+        שלם צריכות אותה הזזה. שורה-שורה זו עבודה שאיש לא יעשה, ואז
+        הדוח נשאר שגוי.
+
+        מסך ביניים כמו בסיווג: הפעולה צריכה לדעת לאיזה חודש, ושורת
+        הפעולות לא יכולה לשאול.
+        """
+        selected = request.POST.getlist(admin.helpers.ACTION_CHECKBOX_NAME)
+
+        if "apply" in request.POST:
+            if request.POST.get("clear"):
+                count = queryset.update(belongs_to=None)
+                self.message_user(
+                    request,
+                    f"{count} שורות חזרו להיספר לפי התאריך בבנק.",
+                )
+                return None
+
+            raw = (request.POST.get("month") or "").strip()
+            try:
+                year, month = (int(part) for part in raw.split("-"))
+                target = date(year, month, 1)
+            except (ValueError, TypeError):
+                self.message_user(
+                    request, "לא נבחר חודש.", level=messages.ERROR,
+                )
+                return None
+
+            count = queryset.update(belongs_to=target)
+            self.message_user(
+                request,
+                f"{count} שורות נספרות מעתה בחודש {target:%m/%Y}, "
+                f"ולא לפי התאריך שבו הכסף יצא.",
+            )
+            return None
+
+        return TemplateResponse(request, "admin/finance/move_to_month.html", {
+            **self.admin_site.each_context(request),
+            "title": "לאיזה חודש השורות האלה שייכות",
+            "queryset": queryset,
+            "count": queryset.count(),
+            "selected": selected,
+            "action_checkbox_name": admin.helpers.ACTION_CHECKBOX_NAME,
+        })
 
     @admin.action(description="סיווג השורות שנבחרו לקטגוריה אחת")
     def classify_rows(self, request, queryset):
@@ -538,8 +605,7 @@ class InvoiceForm(forms.ModelForm):
     נפרדות שאינן מסבירות למה הן שם.
 
     הערך שנקרא הוא טיוטה: הוא מוצג בטופס, ומי שמעלה את הקובץ רואה
-    אותו לפני השמירה. ההכנסה נכנסת לדוח רק כשמסמנים «שולמה», ולכן
-    יש צעד נוסף שבו אדם מאשר את הסכום.
+    אותו לפני השמירה, ורק אז ההכנסה נרשמת.
     """
 
     READ_FROM_THE_FILE = (
@@ -600,9 +666,8 @@ class InvoiceForm(forms.ModelForm):
 
 @admin.register(Invoice)
 class InvoiceAdmin(HiddenFromTheMenu, FinanceGated):
-    list_display = ("number", "client_name", "issued_on", "total", "payment",
-                    "in_report")
-    list_filter = ("is_paid", "currency")
+    list_display = ("number", "client_name", "issued_on", "total", "in_report")
+    list_filter = ("currency",)
     search_fields = ("number", "client_name", "notes")
     date_hierarchy = "issued_on"
     form = InvoiceForm
@@ -621,10 +686,9 @@ class InvoiceAdmin(HiddenFromTheMenu, FinanceGated):
             "description": "נקראים מהחשבונית. הסכום הכולל נבדק מול הסכום "
                            "לפני מע\"מ ועוד המע\"מ.",
         }),
-        ("התשלום", {
-            "fields": ("is_paid", "paid_on", "transaction", "notes"),
-            "description": "חשבונית שהופקה וטרם שולמה אינה מנפחת את הכנסות "
-                           "החודש.",
+        ("בדוח", {
+            "fields": ("transaction", "notes"),
+            "description": "ההכנסה נרשמת בתאריך ההפקה, מיד עם השמירה.",
         }),
     )
 
@@ -648,21 +712,19 @@ class InvoiceAdmin(HiddenFromTheMenu, FinanceGated):
             )
             self.message_user(
                 request,
-                f"נקרא מהקובץ: {names}. כדאי לוודא מול החשבונית עצמה "
-                f"לפני סימון «שולמה».",
+                f"נקרא מהקובץ: {names}. כדאי לוודא מול החשבונית עצמה.",
             )
 
         transaction = obj.sync_transaction()
         if transaction is None:
             self.message_user(
                 request,
-                "החשבונית נשמרה. היא תיכנס לדוח ביום שתסומן «שולמה», "
-                "לפי תאריך התשלום.",
+                "החשבונית נשמרה, אך לא נכנסה לדוח: חסר תאריך הפקה.",
             )
             return
 
         duplicate = obj.exclude_the_matching_bank_row()
-        note = f"החשבונית נכנסה לדוח כהכנסה בתאריך {obj.paid_on:%d.%m.%Y}."
+        note = f"החשבונית נכנסה לדוח כהכנסה בתאריך {obj.issued_on:%d.%m.%Y}."
         if duplicate:
             note += (" שורת הזכות המקבילה בדף הבנק הוחרגה, כדי שההכנסה "
                      "לא תיספר פעמיים.")
@@ -673,14 +735,6 @@ class InvoiceAdmin(HiddenFromTheMenu, FinanceGated):
         if obj.transaction_id:
             return tag("נספרת", GREEN)
         return tag("לא נספרת", GREY)
-
-    @admin.display(description="תשלום", ordering="is_paid")
-    def payment(self, obj):
-        if obj.is_paid:
-            return tag(f"שולמה {obj.paid_on:%d.%m.%y}", GREEN)
-        if obj.due_on:
-            return tag(f"לתשלום עד {obj.due_on:%d.%m.%y}", AMBER)
-        return tag("טרם שולמה", AMBER)
 
 
 # --------------------------------------------------------- שערי מטבע
