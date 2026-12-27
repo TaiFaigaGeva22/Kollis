@@ -33,3 +33,7 @@ Thumbs.db
 # מאגר השאלות האמיתי, כולל מפתח התשובות. המאגר הזה ציבורי, ולכן הוא
 # נשאר מחוץ לו. data/exam_questions.example.json מראה את המבנה.
 data/exam_questions.json
+
+# ספריות שהותקנו רק לצורך הפקת מסמכים מקומית
+node_modules/
+package-lock.json

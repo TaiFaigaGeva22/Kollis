@@ -11,6 +11,7 @@ from __future__ import annotations
 
 from datetime import date
 from decimal import Decimal
+from unittest import mock
 
 from django.core.exceptions import ValidationError
 from django.db.utils import IntegrityError
@@ -23,6 +24,7 @@ from apps.finance.models import (
     Direction,
     ExchangeRate,
     Invoice,
+    NoRateForTheDay,
     SourceFile,
     SourceKind,
     SourceStatus,
@@ -1130,14 +1132,11 @@ class DashboardPrintTests(TestCase):
         self.assertTrue(answer.content.startswith(b"%PDF"))
         self.assertIn("2026-05-01", answer["Content-Disposition"])
 
-    def test_the_printed_page_carries_its_own_styling_and_logo(self):
-        """
-        מנוע ההדפסה טוען את הדף ממחרוזת ואינו פותר כתובות יחסיות,
-        ולכן גיליון העיצוב והלוגו חייבים להיות בתוך הדף עצמו.
-        בלי זה יוצא PDF לבן עם סמל תמונה שבורה.
-        """
+    def _printed_page(self) -> str:
+        """הדף כפי שמנוע ההדפסה מקבל אותו."""
         from django.template.loader import render_to_string
 
+        from apps.core.pdf import embedded_font_css
         from apps.finance import views as finance_views
 
         period = {"start": date(2026, 5, 1), "end": date(2026, 5, 31),
@@ -1148,13 +1147,59 @@ class DashboardPrintTests(TestCase):
         context.update(
             printing=True, rates=[],
             stylesheet=finance_views._stylesheet(),
-            logo_data_uri=static_data_uri("brand/kollis-logo.svg"),
+            print_css=finance_views._stylesheet("finance/dashboard_print.css"),
+            font_css=embedded_font_css(),
         )
+        return render_to_string("finance/dashboard_print.html", context)
 
-        page = render_to_string("finance/dashboard_print.html", context)
+    def test_the_printed_page_carries_its_own_styling(self):
+        """
+        מנוע ההדפסה טוען את הדף ממחרוזת ואינו פותר כתובות יחסיות,
+        ולכן גיליון העיצוב חייב להיות בתוך הדף עצמו. בלי זה יוצא
+        PDF לבן.
+
+        הלוגו אינו נבדק כאן: הוא מגיע מנייר המכתבים וחוזר בכל עמוד,
+        ולכן הוא אינו בגוף הדף.
+        """
+        page = self._printed_page()
 
         self.assertIn(".fin-kpi", page)
-        self.assertIn("data:image/svg+xml;base64,", page)
+        self.assertIn("@page", page)
+
+    def test_the_font_travels_inside_the_document(self):
+        """
+        גופן שנמשך מגוגל נפל בשרת, והמסמך כולו יצא בגופן ברירת
+        המחדל בלי שדבר ייראה שבור בקוד. בהדפסה הוא מוטמע.
+        """
+        page = self._printed_page()
+
+        self.assertIn("@font-face", page)
+        self.assertIn("data:font/woff2;base64,", page)
+        # הטווח של האותיות העבריות. בלעדיו העברית נבנית מהקובץ הלועזי.
+        self.assertIn("U+0590-05FF", page)
+
+    def test_the_stylesheets_are_not_html_escaped(self):
+        """
+        ג'אנגו מבריח גרשיים כברירת מחדל, וכך ‎@font-face‎ הגדיר גופן
+        בשם ‎&#x27;Assistant&#x27;‎ שאינו קיים - והמסמך יצא בגופן
+        אחר. התקלה אינה נראית בקוד, ולכן היא נבדקת כאן.
+        """
+        page = self._printed_page()
+
+        self.assertIn("font-family:'Assistant'", page)
+        self.assertNotIn("&#x27;Assistant&#x27;", page)
+        # הבורר ‎.fin-card > h2‎ נשבר באותה הברחה
+        self.assertNotIn("&gt; h2", page)
+
+    def test_a_long_table_keeps_its_headings_on_every_page(self):
+        """
+        בלי הכלל הזה טבלת הרווח וההפסד נחתכה באמצע שורה, והעמוד
+        שאחריה התחיל בלי כותרות.
+        """
+        page = self._printed_page()
+
+        self.assertIn("display: table-header-group", page)
+        self.assertIn("break-inside: avoid", page)
 
     def test_no_template_comment_leaks_onto_the_page(self):
         """
@@ -2572,3 +2617,216 @@ class MoveToMonthActionTests(TestCase):
         for row in self.rows:
             row.refresh_from_db()
             self.assertIsNone(row.belongs_to)
+
+
+class HistoricalRateTests(TestCase):
+    """
+    שער של יום מסוים בעבר, ובלי לגעת ברשת בבדיקה.
+
+    הרשת אינה חלק מהבדיקה: בדיקה שתלויה בשירות חיצוני נכשלת ביום
+    שהשירות למטה, ואז איש לא מאמין לה.
+    """
+
+    def test_a_rate_already_known_is_not_fetched_again(self):
+        ExchangeRate.objects.create(
+            currency="USD", rate_date=date(2026, 5, 4), rate=Decimal("3.0000"),
+        )
+        with mock.patch.object(rates_module, "fetch_history") as never:
+            found = rates_module.for_date("USD", date(2026, 5, 4))
+
+        never.assert_not_called()
+        self.assertEqual(found.rate, Decimal("3.0000"))
+
+    def test_a_day_without_a_rate_falls_back_to_the_one_before(self):
+        """הבנק אינו מפרסם בשבת, וחשבונית של שבת עדיין צריכה שער."""
+        ExchangeRate.objects.create(
+            currency="USD", rate_date=date(2026, 5, 1), rate=Decimal("2.9480"),
+        )
+        with mock.patch.object(rates_module, "fetch_history", return_value={}):
+            found = rates_module.for_date("USD", date(2026, 5, 2))
+
+        self.assertEqual(found.rate_date, date(2026, 5, 1))
+
+    def test_a_fetched_rate_is_stored_for_next_time(self):
+        with mock.patch.object(
+            rates_module, "fetch_history",
+            return_value={date(2026, 5, 4): Decimal("2.9620")},
+        ):
+            rates_module.for_date("USD", date(2026, 5, 4))
+
+        self.assertTrue(
+            ExchangeRate.objects.filter(
+                currency="USD", rate_date=date(2026, 5, 4),
+            ).exists()
+        )
+
+    def test_a_rate_too_old_is_not_used(self):
+        """אחרי שבועיים בלי פרסום זה כבר לא חג אלא תקלה."""
+        ExchangeRate.objects.create(
+            currency="USD", rate_date=date(2026, 1, 1), rate=Decimal("3.0000"),
+        )
+        with mock.patch.object(rates_module, "fetch_history", return_value={}):
+            self.assertIsNone(rates_module.for_date("USD", date(2026, 5, 4)))
+
+    def test_the_network_being_down_does_not_raise(self):
+        ExchangeRate.objects.create(
+            currency="USD", rate_date=date(2026, 5, 1), rate=Decimal("2.9480"),
+        )
+        with mock.patch.object(
+            rates_module, "fetch_history", side_effect=rates_module.RatesUnavailable("down"),
+        ):
+            found = rates_module.for_date("USD", date(2026, 5, 4))
+
+        self.assertEqual(found.rate_date, date(2026, 5, 1))
+
+    def test_the_csv_is_read_by_column_name(self):
+        """סדר העמודות בתשובה אינו מובטח."""
+        text = (
+            "SERIES_CODE,OBS_VALUE,TIME_PERIOD,RELEASE_STATUS\n"
+            "RER_USD_ILS,2.9620,2026-05-04,YP\n"
+            "RER_USD_ILS,2.9440,2026-05-05,YP\n"
+        )
+        found = rates_module._parse_history(text)
+
+        self.assertEqual(found[date(2026, 5, 4)], Decimal("2.9620"))
+        self.assertEqual(found[date(2026, 5, 5)], Decimal("2.9440"))
+
+    def test_a_broken_answer_yields_nothing_instead_of_guessing(self):
+        self.assertEqual(rates_module._parse_history(""), {})
+        self.assertEqual(rates_module._parse_history("לא CSV בכלל"), {})
+
+    # ------------------------------------------------------ ההמרה
+
+    def test_shekels_are_not_converted(self):
+        self.assertEqual(
+            rates_module.to_ils(Decimal("100.00"), "ILS", date(2026, 5, 4)),
+            (Decimal("100.00"), None, None),
+        )
+
+    def test_the_amount_is_multiplied_by_that_day_rate(self):
+        ExchangeRate.objects.create(
+            currency="USD", rate_date=date(2026, 5, 4), rate=Decimal("3.0000"),
+        )
+        with mock.patch.object(rates_module, "fetch_history") as never:
+            amount, rate, when = rates_module.to_ils(
+                Decimal("100.00"), "USD", date(2026, 5, 4),
+            )
+
+        never.assert_not_called()
+        self.assertEqual(amount, Decimal("300.00"))
+        self.assertEqual(rate, Decimal("3.0000"))
+        self.assertEqual(when, date(2026, 5, 4))
+
+    def test_no_rate_means_no_amount_instead_of_a_wrong_one(self):
+        with mock.patch.object(rates_module, "fetch_history", return_value={}):
+            self.assertEqual(
+                rates_module.to_ils(Decimal("100.00"), "USD", date(2026, 5, 4)),
+                (None, None, None),
+            )
+
+
+class InvoiceInForeignCurrencyTests(TestCase):
+    """
+    חשבונית בדולר נכנסת לדוח בשקלים של יום ההפקה, ונשארת שם.
+
+    זו הדרישה המרכזית: 100 דולר בשער 3 הם 300 שקל בדוח, והם
+    נשארים 300 גם כששער הדולר עולה מחר.
+    """
+
+    def setUp(self):
+        income = Category.objects.create(
+            name="הכנסות", kind=Direction.INCOME, order=1,
+        )
+        Category.objects.create(
+            name="הדרכות", kind=Direction.INCOME, parent=income, order=1,
+        )
+        ExchangeRate.objects.create(
+            currency="USD", rate_date=date(2026, 5, 4), rate=Decimal("3.0000"),
+        )
+
+    def invoice(self, **extra):
+        values = dict(
+            number="2026-500", client_name="לקוח לדוגמה",
+            issued_on=date(2026, 5, 4),
+            amount_before_vat=Decimal("100.00"),
+            vat_amount=Decimal("0.00"),
+            amount_total=Decimal("100.00"),
+            currency="USD",
+        )
+        values.update(extra)
+        return Invoice.objects.create(**values)
+
+    def test_a_dollar_invoice_enters_the_report_in_shekels(self):
+        with mock.patch.object(rates_module, "fetch_history") as never:
+            transaction = self.invoice().sync_transaction()
+
+        never.assert_not_called()
+        self.assertEqual(transaction.amount, Decimal("100.00"))
+        self.assertEqual(transaction.currency, "USD")
+        self.assertEqual(transaction.amount_ils, Decimal("300.00"))
+
+    def test_the_rate_is_frozen_on_the_row(self):
+        transaction = self.invoice().sync_transaction()
+
+        self.assertEqual(transaction.rate_used, Decimal("3.0000"))
+        self.assertEqual(transaction.rate_date, date(2026, 5, 4))
+
+    def test_a_later_rate_does_not_change_an_old_invoice(self):
+        """השער של מחר אינו משנה חשבונית של מאי."""
+        invoice = self.invoice()
+        invoice.sync_transaction()
+
+        ExchangeRate.objects.create(
+            currency="USD", rate_date=date(2026, 9, 1), rate=Decimal("4.0000"),
+        )
+        totals = reporting.totals(date(2026, 5, 1), date(2026, 5, 31))
+
+        self.assertEqual(totals.income, Decimal("300.00"))
+
+    def test_the_report_counts_the_shekel_amount(self):
+        self.invoice().sync_transaction()
+
+        totals = reporting.totals(date(2026, 5, 1), date(2026, 5, 31))
+        self.assertEqual(totals.income, Decimal("300.00"))
+
+    def test_the_rate_of_the_issue_date_is_used_not_today(self):
+        """חשבונית שהופקה במאי מומרת בשער של מאי."""
+        ExchangeRate.objects.create(
+            currency="USD", rate_date=date(2026, 12, 1), rate=Decimal("3.9000"),
+        )
+        transaction = self.invoice(issued_on=date(2026, 5, 4)).sync_transaction()
+
+        self.assertEqual(transaction.rate_date, date(2026, 5, 4))
+        self.assertEqual(transaction.amount_ils, Decimal("300.00"))
+
+    def test_a_shekel_invoice_carries_no_rate(self):
+        transaction = self.invoice(
+            number="2026-501", currency="ILS",
+        ).sync_transaction()
+
+        self.assertEqual(transaction.rate_used, Decimal("1"))
+        self.assertIsNone(transaction.rate_date)
+        self.assertEqual(transaction.amount_ils, Decimal("100.00"))
+
+    def test_without_a_rate_the_invoice_stays_out_of_the_report(self):
+        """
+        ולא נכנסת בסכום שגוי פי שלושה וחצי.
+
+        זו ההחלטה המרכזית כאן: מוטב שההכנסה תחסר ויידעו על כך, מאשר
+        שתופיע בסכום לא נכון ואיש לא יבחין.
+        """
+        with mock.patch.object(rates_module, "fetch_history", return_value={}):
+            with self.assertRaises(NoRateForTheDay):
+                self.invoice(
+                    number="2026-502", issued_on=date(2026, 7, 1),
+                ).sync_transaction()
+
+    def test_a_weekend_invoice_says_which_day_the_rate_came_from(self):
+        """כדי שלא ייראה שהמערכת המציאה שער."""
+        with mock.patch.object(rates_module, "fetch_history", return_value={}):
+            transaction = self.invoice(
+                number="2026-503", issued_on=date(2026, 5, 9),
+            ).sync_transaction()
+
+        self.assertEqual(transaction.rate_date, date(2026, 5, 4))
+        self.assertIn("04.05.2026", transaction.notes)

@@ -321,6 +321,23 @@ class Transaction(SoftDeleteModel, TimeStampedModel):
 
 # ------------------------------------------------------------- חשבוניות
 
+class NoRateForTheDay(Exception):
+    """
+    אין שער מטבע לאותו יום, ולכן אי אפשר להמיר.
+
+    נזרקת ולא נבלעת בשקט: חשבונית של 100 דולר שתיכנס לדוח כ-100
+    שקלים היא שגיאה פי שלושה וחצי, ושגיאה כזו בדוח כספי אסור שתהיה
+    שקטה. המסך תופס אותה ואומר מה קרה.
+    """
+
+    def __init__(self, currency: str, when):
+        self.currency = currency
+        self.when = when
+        super().__init__(
+            f"אין שער ל-{currency} ליום {when:%d.%m.%Y} ולא לימים שלפניו."
+        )
+
+
 class Invoice(SoftDeleteModel, TimeStampedModel):
     """
     חשבונית שהופקה ללקוח. זהו מקור ההכנסה היחיד.
@@ -447,6 +464,24 @@ class Invoice(SoftDeleteModel, TimeStampedModel):
             name="הדרכות", parent__name="הכנסות", deleted_at__isnull=True,
         ).first()
 
+        # חשבונית במטבע זר מומרת לפי השער של יום ההפקה, והשער נשמר
+        # על התנועה. מאותו רגע הסכום השקלי קפוא: שער הדולר של מחר
+        # אינו משנה חשבונית של מאי.
+        from . import rates
+
+        in_shekels, rate_used, rate_date = rates.to_ils(
+            self.amount_total, self.currency, self.issued_on,
+        )
+        if in_shekels is None:
+            # אין שער ואין מאיפה להמציא אחד. עדיף שהחשבונית לא תיכנס
+            # לדוח מאשר שתיכנס בסכום שגוי פי שלושה וחצי.
+            raise NoRateForTheDay(self.currency, self.issued_on)
+
+        notes = "נוצרה מחשבונית"
+        if rate_date and rate_date != self.issued_on:
+            notes += (f". הומרה לפי השער של {rate_date:%d.%m.%Y}, "
+                      f"היום האחרון שבו פורסם שער לפני ההפקה")
+
         values = dict(
             occurred_on=self.paid_on,
             belongs_to=(self.issued_on
@@ -457,10 +492,13 @@ class Invoice(SoftDeleteModel, TimeStampedModel):
             direction=Direction.INCOME,
             amount=self.amount_total,
             currency=self.currency,
-            amount_ils=self.amount_total,
+            amount_ils=in_shekels,
+            # תנועה בשקלים אינה מומרת, ולכן השער שלה הוא 1 ולא ריק
+            rate_used=rate_used if rate_used is not None else Decimal("1"),
+            rate_date=rate_date,
             category=category,
             is_confirmed=True,
-            notes="נוצרה מחשבונית",
+            notes=notes,
         )
 
         if self.transaction_id:

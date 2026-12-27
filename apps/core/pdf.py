@@ -49,8 +49,53 @@ def static_data_uri(path: str) -> str:
         ".png": "image/png",
         ".jpg": "image/jpeg",
         ".jpeg": "image/jpeg",
+        ".woff2": "font/woff2",
     }.get(suffix, "application/octet-stream")
     return f"data:{media_type};base64,{base64.b64encode(raw).decode()}"
+
+
+# הטווחים שגוגל מגדירה לקבצים האלה. בלעדיהם הדפדפן היה טוען את שני
+# הקבצים לכל תו, ולכן עברית הייתה עלולה להיבנות מהקובץ הלועזי.
+_FONT_FILES = (
+    ("brand/fonts/assistant-hebrew.woff2",
+     "U+0307-0308, U+0590-05FF, U+200C-2010, U+20AA, U+25CC, U+FB1D-FB4F"),
+    ("brand/fonts/assistant-latin.woff2",
+     "U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, "
+     "U+02DC, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, "
+     "U+2215, U+FEFF, U+FFFD"),
+)
+
+
+@lru_cache(maxsize=1)
+def embedded_font_css() -> str:
+    """
+    הגופן Assistant, מוטבע בתוך המסמך ולא נמשך מהרשת.
+
+    מסמך שמושך גופן מגוגל תלוי בכך שהשרת מצליח לצאת החוצה בזמן
+    ההפקה. כשהפנייה נכשלת הדפדפן נופל לגופן ברירת המחדל שלו, והמסמך
+    כולו יוצא בגופן אחר - בלי שדבר ייראה שבור בקוד.
+
+    הגופן הוא גופן משתנה: אותו קובץ משרת את כל המשקלים, ולכן די
+    בשני קבצים - עברית ולועזית.
+
+    נשמר במטמון כי הוא זהה בכל מסמך, והקידוד עולה כמה עשרות
+    אלפיות השנייה.
+    """
+    blocks = []
+    for path, unicode_range in _FONT_FILES:
+        uri = static_data_uri(path)
+        if not uri:
+            continue
+        blocks.append(
+            "@font-face{"
+            "font-family:'Assistant';"
+            "font-style:normal;"
+            "font-weight:200 800;"
+            f"src:url({uri}) format('woff2');"
+            f"unicode-range:{unicode_range};"
+            "}"
+        )
+    return "".join(blocks)
 
 
 @contextmanager

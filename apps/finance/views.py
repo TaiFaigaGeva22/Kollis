@@ -165,16 +165,16 @@ def dashboard(request):
     return render(request, "finance/dashboard.html", context)
 
 
-def _stylesheet() -> str:
+def _stylesheet(name: str = "finance/dashboard.css") -> str:
     """
-    גיליון העיצוב כטקסט, להטמעה בהדפסה.
+    גיליון עיצוב כטקסט, להטמעה בהדפסה.
 
-    הקריאה מתבצעת פעם אחת לכל הדפסה ולא נשמרת במטמון: הקובץ קטן,
+    הקריאה מתבצעת פעם אחת לכל הדפסה ולא נשמרת במטמון: הקבצים קטנים,
     ועותק במטמון היה מציג עיצוב ישן אחרי כל שינוי.
     """
     from django.contrib.staticfiles import finders
 
-    found = finders.find("finance/dashboard.css")
+    found = finders.find(name)
     return Path(found).read_text(encoding="utf-8") if found else ""
 
 
@@ -186,18 +186,33 @@ def dashboard_pdf(request):
     הגרפים כבר נמצאים בדף כ-SVG, ולכן הם מודפסים כפי שהם ואינם
     זקוקים לדבר נוסף.
     """
+    from apps.core.models import CompanyProfile
+    from apps.core.pdf import embedded_font_css
+
     period = resolve_period(request)
     context = _dashboard_context(request, period)
     context["rates"] = rates.latest()        # בהדפסה לא פונים לרשת
     context["printing"] = True
+    context["company"] = CompanyProfile.get()
     context["stylesheet"] = _stylesheet()
+    context["print_css"] = _stylesheet("finance/dashboard_print.css")
+    context["font_css"] = embedded_font_css()
     context["logo_data_uri"] = static_data_uri("brand/kollis-logo.svg")
 
-    # בלי נייר מכתבים: לדף יש כותרת עליונה משלו עם הלוגו, ושתיהן יחד
-    # היו כופלות אותו בכל עמוד.
+    watermark = static_data_uri("brand/kollis-watermark.svg")
+    context["watermark_data_uri"] = watermark
+    # הסמל נמסר כמשתנה CSS ולא כשם קובץ: הגיליון נטען כטקסט, ואין לו
+    # כתובת שממנה אפשר לפתור נתיב יחסי.
+    if watermark:
+        context["print_css"] += (
+            f"\n:root{{--print-mark:url('{watermark}')}}"
+        )
+
+    # נייר המכתבים: הלוגו למעלה והפרטים למטה, בכל עמוד. הכותרת
+    # הפנימית של הדף מוסתרת בהדפסה כדי שהלוגו לא יופיע פעמיים.
     pdf = render_pdf(
         "finance/dashboard_print.html", context,
-        landscape=True, letterhead=False,
+        landscape=True, letterhead=True,
     )
     name = slugify(f"kollis-finance-{period['start']}-{period['end']}") or "dashboard"
     response = HttpResponse(pdf, content_type="application/pdf")

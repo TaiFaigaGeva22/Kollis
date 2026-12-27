@@ -1,0 +1,151 @@
+/* ==========================================================================
+   הדשבורד על נייר המכתבים של החברה.
+
+   נטען אחרי dashboard.css ודורס את מה שנכון למסך אך שגוי על נייר.
+   שלושה דברים מגיעים מכאן: שולי העמוד ששמורים לכותרות שמנוע ההדפסה
+   מצייר בכל עמוד, הסמל הדהוי ברקע, וכללי השבירה שמונעים טבלה
+   שנחתכת באמצע.
+
+   הכללים מועתקים מתבנית המשוב במתכוון: מסמך שיוצא מאותה מערכת
+   צריך להיראות אותו דבר, בין שהוא משוב ובין שהוא דוח כספי.
+   ========================================================================== */
+
+@page {
+    size: A4 landscape;
+    /* למעלה ולמטה שמור מקום ללוגו ולכותרת התחתונה של נייר המכתבים */
+    margin: 26mm 14mm 22mm;
+}
+
+.fin-printing {
+    background: #FFFFFF;
+    font-family: "Assistant", "Segoe UI", system-ui, sans-serif;
+    font-size: 10pt;
+    line-height: 1.45;
+}
+
+.fin-printing .fin-wrap {
+    max-width: none;
+    margin: 0;
+    padding: 0;
+}
+
+/*
+  הסמל הדהוי: אריח בגובה תיבת התוכן בדיוק, ולכן הוא חוזר פעם אחת
+  לכל עמוד ונופל באותו מקום. זו אותה שיטה שבתבנית המשוב, עם המידות
+  של עמוד רוחבי.
+*/
+.fin-printing.with-mark {
+    background-image: var(--print-mark);
+    background-repeat: repeat-y;
+    background-position: center top;
+    background-size: 269mm 162mm;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+}
+
+/* ---------- כותרת המסמך ---------- */
+
+.fin-doc-head {
+    border-bottom: 2.5pt solid #122118;
+    padding-bottom: 7pt;
+    margin-bottom: 12pt;
+    break-after: avoid;
+}
+
+.fin-doc-brand {
+    font-size: 8.5pt;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    color: #122118;
+    margin-bottom: 3pt;
+}
+
+.fin-doc-head h1 {
+    font-size: 15pt;
+    font-weight: 700;
+    margin: 0;
+    line-height: 1.25;
+}
+
+.fin-doc-meta {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 8mm;
+    font-size: 9.5pt;
+    color: #4A544D;
+    margin-top: 3pt;
+}
+
+.fin-doc-rates { direction: ltr; white-space: nowrap; }
+.fin-doc-rates small { color: #6B6B6B; }
+
+/* ---------- שבירה בין עמודים ---------- */
+
+/*
+  הכלל המרכזי. בלעדיו טבלה ארוכה נחתכת באמצע שורה, והעמוד הבא
+  מתחיל בלי כותרות - וזו בדיוק התקלה שהופיעה בהפקה הראשונה.
+*/
+.fin-printing thead { display: table-header-group; }
+.fin-printing tfoot { display: table-footer-group; }
+.fin-printing tbody tr { break-inside: avoid; page-break-inside: avoid; }
+
+/* כותרת לעולם אינה נשארת לבדה בתחתית עמוד */
+.fin-printing h2 { break-after: avoid; page-break-after: avoid; }
+
+/*
+  כרטיס שנכנס בעמוד אחד אינו נשבר. דוח הרווח וההפסד הוא היוצא מן
+  הכלל: הוא ארוך מעמוד, ואם ייאסר עליו להישבר הוא יידחף כולו לעמוד
+  הבא ויישאר חצי עמוד ריק לפניו.
+*/
+.fin-printing .fin-card { break-inside: avoid; }
+.fin-printing .fin-card.fin-long { break-inside: auto; }
+
+.fin-printing .fin-kpis { break-inside: avoid; }
+
+/* ---------- מה שאין עליו מה ללחוץ ---------- */
+
+.fin-printing .fin-period,
+.fin-printing .fin-print,
+.fin-printing .fin-top { display: none !important; }
+
+.fin-printing a { color: inherit; text-decoration: none; }
+
+/* ---------- צבע באמת מודפס ---------- */
+
+.fin-printing .fin-kpi,
+.fin-printing thead th,
+.fin-printing .fin-section td,
+.fin-printing .fin-dot {
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+}
+
+/* ---------- טבלאות, כמו בתבנית המשוב ---------- */
+
+.fin-printing table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 9.5pt;
+}
+
+.fin-printing th,
+.fin-printing td {
+    border: 0.75pt solid #C8CEC8;
+    padding: 4pt 6pt;
+    text-align: right;
+    vertical-align: top;
+}
+
+.fin-printing thead th {
+    background: #EFE8E1;
+    font-weight: 700;
+}
+
+.fin-printing .fin-section td {
+    background: #122118;
+    color: #FFFFFF;
+    font-weight: 700;
+}
+
+.fin-printing .fin-grid { gap: 8mm; }

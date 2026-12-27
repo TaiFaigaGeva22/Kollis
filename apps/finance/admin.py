@@ -23,13 +23,14 @@ from apps.core.admin_utils import AMBER, GREEN, GREY, RED, tag
 
 from apps.core.admin_mixins import SoftDeleteAdmin
 
-from . import classify, invoice_reader
+from . import classify, invoice_reader, rates
 from .models import (
     Category,
     ClassificationRule,
     Direction,
     ExchangeRate,
     Invoice,
+    NoRateForTheDay,
     SourceFile,
     SourceKind,
     SourceStatus,
@@ -435,12 +436,45 @@ class TransactionAdmin(HiddenFromTheMenu, FinanceGated):
 
     def save_model(self, request, obj, form, change):
         """
-        סיווג שנקבע ביד נלמד מיד.
+        סיווג שנקבע ביד נלמד מיד, וסכום במטבע זר מומר לפי יומו.
 
         בלי זה היה צריך לסווג את «פז» מחדש בכל חודש. הלמידה קורית
         בשקט ומדווחת בהודעה, כדי שיהיה ברור שהמערכת זוכרת.
+
+        ההמרה נעשית רק כשלא הוזן סכום שקלי משלו: מי שיודע כמה בדיוק
+        חויב בפועל - למשל מדף הבנק - גובר על כל חישוב לפי שער.
         """
+        converted = None
+        if obj.currency != "ILS" and not obj.rate_date:
+            typed_it = "amount_ils" in getattr(form, "changed_data", [])
+            if not typed_it or obj.amount_ils == obj.amount:
+                in_shekels, rate_used, rate_date = rates.to_ils(
+                    obj.amount, obj.currency, obj.occurred_on,
+                )
+                if in_shekels is None:
+                    self.message_user(
+                        request,
+                        f"אין שער ל-{obj.currency} ליום "
+                        f"{obj.occurred_on:%d.%m.%Y}. הסכום השקלי נשאר כפי "
+                        f"שהוא, וכדאי לתקן אותו ביד.",
+                        level=messages.WARNING,
+                    )
+                else:
+                    obj.amount_ils = in_shekels
+                    obj.rate_used = rate_used
+                    obj.rate_date = rate_date
+                    converted = (in_shekels, rate_used, rate_date)
+
         super().save_model(request, obj, form, change)
+
+        if converted:
+            in_shekels, rate_used, rate_date = converted
+            self.message_user(
+                request,
+                f"{obj.amount:,.2f} {obj.currency} הומרו ל-{in_shekels:,.2f} "
+                f"ש\"ח לפי שער {rate_used} מיום {rate_date:%d.%m.%Y}. "
+                f"השער נשמר על התנועה ולא ישתנה.",
+            )
 
         if obj.category_id and "category" in getattr(form, "changed_data", []):
             rule = classify.learn(obj, obj.category)
@@ -715,7 +749,18 @@ class InvoiceAdmin(HiddenFromTheMenu, FinanceGated):
                 f"נקרא מהקובץ: {names}. כדאי לוודא מול החשבונית עצמה.",
             )
 
-        transaction = obj.sync_transaction()
+        try:
+            transaction = obj.sync_transaction()
+        except NoRateForTheDay as problem:
+            self.message_user(
+                request,
+                f"החשבונית נשמרה, אך לא נכנסה לדוח: {problem} בלי שער אי "
+                f"אפשר להמיר את הסכום לשקלים, ולהכניס אותו כמו שהוא היה "
+                f"מעוות את הדוח. לשמור שוב כשהחיבור לבנק ישראל חוזר.",
+                level=messages.WARNING,
+            )
+            return
+
         if transaction is None:
             self.message_user(
                 request,
@@ -725,6 +770,13 @@ class InvoiceAdmin(HiddenFromTheMenu, FinanceGated):
 
         duplicate = obj.exclude_the_matching_bank_row()
         note = f"החשבונית נכנסה לדוח כהכנסה בתאריך {obj.issued_on:%d.%m.%Y}."
+        # תנועה בשקלים נושאת שער 1, ולכן התאריך הוא מה שמעיד על המרה
+        if transaction.rate_date:
+            note += (f" {obj.amount_total:,.2f} {obj.currency} הומרו ל-"
+                     f"{transaction.amount_ils:,.2f} ש\"ח לפי שער "
+                     f"{transaction.rate_used} מיום "
+                     f"{transaction.rate_date:%d.%m.%Y}. השער נשמר על "
+                     f"התנועה ולא ישתנה.")
         if duplicate:
             note += (" שורת הזכות המקבילה בדף הבנק הוחרגה, כדי שההכנסה "
                      "לא תיספר פעמיים.")

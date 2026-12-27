@@ -4,28 +4,60 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>{{ title }} · קוליס</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Assistant:wght@400;500;600;700&display=swap">
 {% if printing %}
   {% comment %}
     מנוע ההדפסה טוען את הדף ממחרוזת, ולכן אינו יודע לפתור כתובת
-    יחסית לגיליון או ללוגו. בהדפסה שניהם מוטמעים בתוך הדף.
+    יחסית לגיליון, ללוגו או לגופן. בהדפסה שלושתם מוטמעים בתוך הדף.
+
+    הגופן אינו נמשך מגוגל: כשהפנייה נכשלת - וכך קרה בשרת - הדפדפן
+    נופל לגופן ברירת המחדל שלו, והמסמך כולו יוצא בגופן אחר בלי
+    שדבר ייראה שבור בקוד.
 
     ‎{# ... #}‎ על פני כמה שורות אינו הערה אלא טקסט שמודפס על הדף.
   {% endcomment %}
-  <style>{{ stylesheet }}</style>
+  {% comment %}
+    ‎|safe‎ הוא חובה כאן ולא קיצור דרך: בלעדיו ג'אנגו מבריח את
+    הגרשיים ואת הסימן ‎>‎, ואז ‎@font-face‎ מגדיר גופן בשם שאינו
+    קיים וכלל עם ‎>‎ בבורר נשבר. שלושת הגיליונות נכתבו על ידינו
+    ואינם מכילים קלט של משתמש.
+  {% endcomment %}
+  <style>{{ font_css|safe }}</style>
+  <style>{{ stylesheet|safe }}</style>
+  <style>{{ print_css|safe }}</style>
 {% else %}
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Assistant:wght@400;500;600;700&display=swap">
   <link rel="stylesheet" href="{% static 'finance/dashboard.css' %}">
 {% endif %}
 <meta name="robots" content="noindex,nofollow">
 </head>
-<body>
+<body class="{% if printing %}fin-printing{% endif %}{% if printing and company.show_watermark %} with-mark{% endif %}">
 
+{% if printing %}
+  {% comment %}
+    בהדפסה הלוגו מגיע מנייר המכתבים וחוזר בכל עמוד, ולכן הוא אינו
+    חוזר כאן. מה שנשאר הוא כותרת המסמך, פעם אחת בעמוד הראשון.
+  {% endcomment %}
+  <div class="fin-doc-head">
+    <div class="fin-doc-brand">KOLLIS · דוח כספי</div>
+    <h1>{{ title }}</h1>
+    <div class="fin-doc-meta">
+      <span>{{ period_label }}</span>
+      {% if rates %}
+        <span class="fin-doc-rates">
+          {% for rate in rates %}
+            <b>{{ rate.get_currency_display }}</b> {{ rate.rate|floatformat:3 }} ₪
+            <small>({{ rate.rate_date|date:"d.m.y" }})</small>{% if not forloop.last %} · {% endif %}
+          {% endfor %}
+        </span>
+      {% endif %}
+    </div>
+  </div>
+{% else %}
 <header class="fin-top">
   <div class="fin-top-inner">
-    <img src="{% if printing %}{{ logo_data_uri }}{% else %}{% static 'brand/kollis-logo.svg' %}{% endif %}"
-         alt="Kollis" class="fin-logo">
+    <img src="{% static 'brand/kollis-logo.svg' %}" alt="Kollis" class="fin-logo">
     <h1>{{ title }}</h1>
 
     <span class="fin-top-spacer"></span>
@@ -41,9 +73,10 @@
       </div>
     {% endif %}
 
-    {% if not printing %}<a href="/admin/">חזרה למערכת</a>{% endif %}
+    <a href="/admin/">חזרה למערכת</a>
   </div>
 </header>
+{% endif %}
 
 <main class="fin-wrap">
   {% block content %}{% endblock %}
