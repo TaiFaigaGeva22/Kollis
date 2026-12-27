@@ -145,57 +145,43 @@ class ReportLine:
     name: str
     amount: Decimal
     category_id: int | None = None
-    children: list["ReportLine"] = None
-
-    def __post_init__(self):
-        if self.children is None:
-            self.children = []
 
 
 def profit_and_loss(start: date, end: date) -> dict:
     """
-    הדוח עצמו: הכנסות, הוצאות לפי קטגוריה ותת-קטגוריה, והרווח.
+    הדוח עצמו: שורה אחת לכל קטגוריה, והרווח.
 
-    הפירוט נבנה כאן ולא בדף, כדי שהלחיצה על קטגוריה תפתח את מה
-    שכבר חושב ולא תחשב מחדש.
+    תת-הקטגוריות אינן מופיעות כאן. כשלקטגוריה יש תת-קטגוריה אחת
+    פעילה, השורה הוכפלה באותו סכום בדיוק, והדוח נראה כאילו נספר
+    פעמיים. תנועה שיושבת על קטגוריית האב עצמה יצרה שורה בשם «ללא
+    תת-קטגוריה», שאינה אומרת דבר.
+
+    הפירוט לא אבד: לחיצה על קטגוריה פותחת את התנועות שמאחוריה, ושם
+    לכל שורה יש עמודת תת-קטגוריה. זה המקום שבו פירוט נקרא ממילא.
     """
     rows = list(
         reportable(start, end).select_related("category", "category__parent")
     )
 
     def build(direction: str) -> list[ReportLine]:
-        roots: dict[tuple[int | None, str], ReportLine] = {}
+        lines: dict[tuple[int | None, str], ReportLine] = {}
         for row in rows:
             if row.direction != direction:
                 continue
             category = row.category
             if category is None:
-                key, child_name = (None, UNCLASSIFIED), None
+                key = (None, UNCLASSIFIED)
             else:
                 root = category.parent or category
                 key = (root.pk, root.name)
-                child_name = category.name if category.parent_id else None
 
-            line = roots.get(key)
+            line = lines.get(key)
             if line is None:
                 line = ReportLine(name=key[1], amount=ZERO, category_id=key[0])
-                roots[key] = line
+                lines[key] = line
             line.amount += row.amount_ils
 
-            name = child_name or "ללא תת-קטגוריה"
-            child = next((c for c in line.children if c.name == name), None)
-            if child is None:
-                child = ReportLine(
-                    name=name, amount=ZERO,
-                    category_id=category.pk if child_name else None,
-                )
-                line.children.append(child)
-            child.amount += row.amount_ils
-
-        ordered = sorted(roots.values(), key=lambda l: l.amount, reverse=True)
-        for line in ordered:
-            line.children.sort(key=lambda c: c.amount, reverse=True)
-        return ordered
+        return sorted(lines.values(), key=lambda l: l.amount, reverse=True)
 
     income_lines = build(Direction.INCOME)
     expense_lines = build(Direction.EXPENSE)

@@ -2293,8 +2293,11 @@ class IncomeDrillDownTests(TestCase):
         self.assertEqual(page.status_code, 200)
         self.assertContains(page, "חשבונית 300")
 
-    def test_a_subcategory_line_is_a_link_too(self):
-        """הפילוח הוא הסיבה שבגללה יש תת-קטגוריות."""
+    def test_a_subcategory_does_not_get_its_own_line(self):
+        """
+        כשלקטגוריה תת-קטגוריה אחת פעילה, שתי השורות הראו את אותו
+        סכום בדיוק, והדוח נראה כאילו הכול נספר פעמיים.
+        """
         fuel = Category.objects.get(name="דלק")
         Transaction.objects.create(
             occurred_on=date(2026, 5, 10), merchant="תחנת דלק",
@@ -2305,4 +2308,58 @@ class IncomeDrillDownTests(TestCase):
 
         page = self.client.get("/finance/?from=2026-05-01&to=2026-05-31")
 
-        self.assertContains(page, f"/finance/category/{fuel.pk}/")
+        self.assertContains(page, "רכב")
+        self.assertNotContains(page, ">דלק<")
+
+    def test_the_category_still_opens_to_the_detail(self):
+        """הפירוט לא אבד - הוא עבר למקום שבו קוראים אותו."""
+        fuel = Category.objects.get(name="דלק")
+        car = Category.objects.get(name="רכב", parent__isnull=True)
+        Transaction.objects.create(
+            occurred_on=date(2026, 5, 10), merchant="תחנת דלק",
+            description="תדלוק", direction=Direction.EXPENSE,
+            amount=Decimal("200.00"), amount_ils=Decimal("200.00"),
+            category=fuel, is_confirmed=True,
+        )
+
+        page = self.client.get(
+            f"/finance/category/{car.pk}/?from=2026-05-01&to=2026-05-31"
+        )
+
+        self.assertContains(page, "תדלוק")
+        self.assertContains(page, "דלק")
+
+    def test_a_row_on_the_parent_adds_no_empty_line(self):
+        """
+        תנועה שיושבת על קטגוריית האב יצרה שורה בשם «ללא תת-קטגוריה»,
+        שאינה אומרת דבר.
+        """
+        car = Category.objects.get(name="רכב", parent__isnull=True)
+        Transaction.objects.create(
+            occurred_on=date(2026, 5, 10), merchant="מוסך",
+            direction=Direction.EXPENSE,
+            amount=Decimal("400.00"), amount_ils=Decimal("400.00"),
+            category=car, is_confirmed=True,
+        )
+
+        page = self.client.get("/finance/?from=2026-05-01&to=2026-05-31")
+
+        self.assertNotContains(page, "ללא תת-קטגוריה")
+
+    def test_the_parent_sums_its_children(self):
+        """השורה היחידה שנותרה חייבת להחזיק את הסכום המלא."""
+        fuel = Category.objects.get(name="דלק")
+        insurance = Category.objects.get(name="ביטוח רכב")
+        for category, amount in [(fuel, "200.00"), (insurance, "800.00")]:
+            Transaction.objects.create(
+                occurred_on=date(2026, 5, 10), merchant="ספק",
+                direction=Direction.EXPENSE,
+                amount=Decimal(amount), amount_ils=Decimal(amount),
+                category=category, is_confirmed=True,
+            )
+
+        report = reporting.profit_and_loss(date(2026, 5, 1), date(2026, 5, 31))
+
+        car = next(l for l in report["expense_lines"] if l.name == "רכב")
+        self.assertEqual(car.amount, Decimal("1000.00"))
+        self.assertEqual(len(report["expense_lines"]), 1)

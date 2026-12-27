@@ -112,12 +112,6 @@
           <td>{% include "finance/_pnl_name.html" %}</td>
           <td>{{ line.amount|shekels }} ₪</td>
         </tr>
-        {% for child in line.children %}
-          <tr class="fin-child">
-            <td>{% include "finance/_pnl_name.html" with line=child %}</td>
-            <td>{{ child.amount|shekels }} ₪</td>
-          </tr>
-        {% endfor %}
       {% empty %}
         <tr><td colspan="2" class="fin-empty">לא נרשמו הכנסות בתקופה הזו.</td></tr>
       {% endfor %}
@@ -128,12 +122,6 @@
           <td>{% include "finance/_pnl_name.html" %}</td>
           <td>{{ line.amount|shekels }} ₪</td>
         </tr>
-        {% for child in line.children %}
-          <tr class="fin-child">
-            <td>{% include "finance/_pnl_name.html" with line=child %}</td>
-            <td>{{ child.amount|shekels }} ₪</td>
-          </tr>
-        {% endfor %}
       {% empty %}
         <tr><td colspan="2" class="fin-empty">לא נרשמו הוצאות בתקופה הזו.</td></tr>
       {% endfor %}
